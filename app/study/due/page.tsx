@@ -98,9 +98,10 @@ function DueInner() {
   /** Last typed-penalty report from TypingMode (weight + slip category) — consumed by the
    *  onRate wrapper to record `typing_error_marks`, same capture the session pages do. */
   const typedPenaltyRef = useRef<{ weight: number; category: TypedErrorCategory | null } | null>(null)
-  /** Growth-dampening factor (1 − penalty weight) for the answer being rated — consumed by
-   *  onStageRate and multiplied with any hint factor before the credit. */
-  const penaltyGFRef = useRef<number | null>(null)
+  /** True when the answer being rated was a PENALIZED near-miss (strictness 'penalize') —
+   *  onStageRate replays the word in-stage instead of clearing (user decision 2026-12-08:
+   *  "I should get almost and then it should be queued again later on"). */
+  const penalizedSlipRef = useRef(false)
   const stateRepo = useMemo(() => new SupabaseCardStateRepository(), [])
   const programRepo = useMemo(() => new SupabaseReviewProgramRepository(), [])
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -716,26 +717,25 @@ function DueInner() {
     const onStageRate = (rating: Rating, wasCorrect = rating !== 'again') => {
       const hintGF = hintGFRef.current
       hintGFRef.current = null
-      // A penalized typed near-miss (strictness 'penalize': 0.3 spelling / 0.2 accent+article)
-      // dampens the credit's growth through the same channel as hints: factor 1 − weight.
-      // Programs write no review events, so unlike sessions the weight can't ride an event —
-      // this is the runner's scheduling teeth for the "Strict" setting.
-      const penGF = penaltyGFRef.current
-      penaltyGFRef.current = null
+      // A PENALIZED typed near-miss (strictness 'penalize': spelling/accent/article set to
+      // Strict) does not clear the stage — after the forced retype the word goes back into
+      // the stage queue like a miss, and only a clean answer clears it (user decision
+      // 2026-12-08). 'Retype only' and 'Accept' levels still clear.
+      const penalized = penalizedSlipRef.current
+      penalizedSlipRef.current = false
       setInfoOpen(false)
       setAttempt(a => a + 1)
       // The session rule: a hinted Hard wasn't a cold recall — it replays instead of clearing.
-      if (!wasCorrect || rating === 'again' || (rating === 'hard' && hintGF != null)) {
+      if (!wasCorrect || rating === 'again' || (rating === 'hard' && hintGF != null) || penalized) {
         setQueue(q => [...q.filter(id => id !== word.card.id), word.card.id])   // replay in-stage
       } else {
-        const growthGF = hintGF != null || penGF != null ? (hintGF ?? 1) * (penGF ?? 1) : null
-        clearWord(word, rating, growthGF)
+        clearWord(word, rating, hintGF)
         setQueue(q => q.filter(id => id !== word.card.id))
       }
     }
     const onRelearnRate = (rating: Rating, wasCorrect = rating !== 'again') => {
       hintGFRef.current = null
-      penaltyGFRef.current = null
+      penalizedSlipRef.current = false
       setInfoOpen(false)
       setAttempt(a => a + 1)
       const eff: Rating = wasCorrect && rating !== 'again' ? rating : 'again'
@@ -842,11 +842,11 @@ function DueInner() {
             onTypedPenalty={(weight, category) => { typedPenaltyRef.current = { weight, category } }}
             onRate={(r, wasCorrect, userAnswer) => {
               // Session parity: an accepted slip's category lands in typing_error_marks (the
-              // future-practice capture), and a penalized weight (0.2/0.3) becomes a growth
-              // dampener on the stage credit (programs write no review events to carry it).
+              // future-practice capture). A penalized slip (weight 0.2/0.3) flags the rating
+              // so onStageRate replays the word instead of clearing the stage.
               const tp = typedPenaltyRef.current
               typedPenaltyRef.current = null
-              penaltyGFRef.current = tp && tp.weight > 0 && tp.weight < 1 ? 1 - tp.weight : null
+              penalizedSlipRef.current = !!tp && tp.weight > 0 && tp.weight < 1
               if (tp?.category) {
                 new SupabaseTypingErrorMarkRepository()
                   .record(card.id, answerSide, tp.category, answerSide === 'front' ? card.front : card.back, userAnswer)

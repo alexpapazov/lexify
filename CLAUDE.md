@@ -299,13 +299,15 @@ Current feature files:
   RUNNER TYPED-PENALTY MARKS (2026-12-07, from the Korean "Almost without retype" report): the runner's
   TypingMode never passed `onTypedPenalty`, so accepted slips' categories were never captured — now the
   onRate wrapper consumes a `typedPenaltyRef` and records `typing_error_marks` (session parity). Programs
-  write NO review events, so the 0.2/0.3 near-miss WEIGHT can't ride an event like sessions — instead
-  (same day, user: "I get almost and then it goes down from 123 to 122") the weight became a GROWTH
-  DAMPENER on the stage credit: `penaltyGFRef` = 1 − weight, multiplied with any hint factor and passed
-  to clearWord → creditRow's hintGrowthFactor channel (stability gain interpolation in reviewDueNow).
-  A penalized spelling slip still clears the stage after the retype, but earns only 70% of the growth.
-  Relearn-loop reviews are NOT dampened (relearnReview takes no growth opts — sessions don't dampen
-  relearn escapes either). The report
+  write NO review events, so the 0.2/0.3 near-miss WEIGHT can't ride an event like sessions. FIRST
+  attempt (2026-12-07) made the weight a growth dampener on the credit; SUPERSEDED next day by the
+  user's actual intent ("it should be queued again later on"): a PENALIZED near-miss does not clear
+  the stage at all — `penalizedSlipRef` is set by the onRate wrapper when weight ∈ (0,1), and
+  onStageRate replays the word in-stage (same branch as misses and hinted-Hard); only a clean answer
+  clears. 'Retype only' and 'Accept' strictness levels still clear on the spot. Relearn paths (loop +
+  matching-remedial) deliberately untouched: a penalized almost there still counts as its rating —
+  folding it into eff='again' would feed the Again×3 → ladder gate, too harsh. Classic session pages
+  also untouched (they keep the event-weight semantics). The report
   itself ("Korean set to Strict but no retype on Almost") could NOT be reproduced: the ko forward_typed
   row stores spelling=penalize (verified in live DB), strictFor/clozeStrictness preserve it, and a jsdom
   mount of TypingMode with the runner's exact props shows the retype box under every deck-settings
