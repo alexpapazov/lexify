@@ -309,7 +309,10 @@ Current feature files:
   (1) all 29 of the user's ko decks (and likely older decks generally) store LEGACY-SHAPED
   `grading_settings` ({allowOneTypo, accentInsensitive, caseInsensitive, ignoreParentheticals, …}) that
   the current GradingSettings reader ignores entirely — every toggle reads undefined, so e.g.
-  `accentInsensitive:true` decks now enforce accents; a shape migration is pending user decision.
+  `accentInsensitive:true` decks now enforce accents. **Migration `136_convert_legacy_grading_settings.sql`
+  converts them** (prefer existing current key → legacy twin → legacy default; preserves stored
+  autoPlayAudio + hybrid rows' explicit edits; idempotent). Dry-run verified against the live DB
+  2026-12-07 (677 rows across 6 shapes, all conversions correct). Next migration number: 137.
   (2) node_modules/psl was corrupt (dist/ missing), breaking any jsdom test run — reinstalled locally.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
