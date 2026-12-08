@@ -296,6 +296,21 @@ Current feature files:
   memoizes on the batch reference), prunes queue/relearnQ/relearnKind/missedStage, and
   empties-to-null the current matching chunk so the round rebuilds. Blanking a card's text
   via the edit fields does NOT delete it — the trash button is the delete path.
+  RUNNER TYPED-PENALTY MARKS (2026-12-07, from the Korean "Almost without retype" report): the runner's
+  TypingMode never passed `onTypedPenalty`, so accepted slips' categories were never captured — now the
+  onRate wrapper consumes a `typedPenaltyRef` and records `typing_error_marks` (session parity). Programs
+  still write NO review events, so the 0.2/0.3 near-miss WEIGHT has nowhere to ride in the runner — only
+  the mark is recorded; wiring the weight into creditRow dampening is an open design question. The report
+  itself ("Korean set to Strict but no retype on Almost") could NOT be reproduced: the ko forward_typed
+  row stores spelling=penalize (verified in live DB), strictFor/clozeStrictness preserve it, and a jsdom
+  mount of TypingMode with the runner's exact props shows the retype box under every deck-settings
+  variant; the deployed chunks match HEAD. Prime suspect: a stale installed-PWA shell (the 2026-08-13
+  failure mode) — SW cache bumped v2→v3 to force old shells out. TWO LATENT FINDS while investigating:
+  (1) all 29 of the user's ko decks (and likely older decks generally) store LEGACY-SHAPED
+  `grading_settings` ({allowOneTypo, accentInsensitive, caseInsensitive, ignoreParentheticals, …}) that
+  the current GradingSettings reader ignores entirely — every toggle reads undefined, so e.g.
+  `accentInsensitive:true` decks now enforce accents; a shape migration is pending user decision.
+  (2) node_modules/psl was corrupt (dist/ missing), breaking any jsdom test run — reinstalled locally.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

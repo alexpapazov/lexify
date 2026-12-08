@@ -21,6 +21,7 @@ import { SupabaseCardRepository } from '@/lib/data/cards'
 import { SupabaseCardStateRepository } from '@/lib/data/cardStates'
 import { SupabaseUserSchedulerParamsRepository, type SchedulerParamsRow } from '@/lib/data/userSchedulerParams'
 import { SupabaseTypedAnswerOverrideRepository } from '@/lib/data/typedAnswerOverrides'
+import { SupabaseTypingErrorMarkRepository } from '@/lib/data/typingErrorMarks'
 import { SupabaseReviewProgramRepository, type ReviewProgram } from '@/lib/data/reviewPrograms'
 import { hydrateSessionAudio, applyAudioPatch } from '@/lib/sessionAudio'
 import { apiUrl } from '@/lib/apiBase'
@@ -45,7 +46,7 @@ import { displayText } from '@/lib/cardText'
 import { langFlag, langName } from '@/lib/languages'
 import { speak } from '@/lib/speak'
 import { DEFAULT_GRADING_SETTINGS, DEFAULT_TYPED_STRICTNESS } from '@/domain'
-import type { Card, CardState, Deck, Rating, TypedStrictness } from '@/domain'
+import type { Card, CardState, Deck, Rating, TypedErrorCategory, TypedStrictness } from '@/domain'
 
 const PRESETS: Record<'production' | 'recognition', { name: string; stages: StageKind[] }[]> = {
   production: [
@@ -94,6 +95,9 @@ function DueInner() {
   /** Persisted typed-answer overrides, `${cardId}:${side}` → normalized texts — same map the
    *  session pages feed TypingMode. */
   const overridesRef = useRef<Map<string, Set<string>>>(new Map())
+  /** Last typed-penalty report from TypingMode (weight + slip category) — consumed by the
+   *  onRate wrapper to record `typing_error_marks`, same capture the session pages do. */
+  const typedPenaltyRef = useRef<{ weight: number; category: TypedErrorCategory | null } | null>(null)
   const stateRepo = useMemo(() => new SupabaseCardStateRepository(), [])
   const programRepo = useMemo(() => new SupabaseReviewProgramRepository(), [])
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -824,7 +828,20 @@ function DueInner() {
             onAnswerEdit={onSideEdit(answerSide)}
             autoPlayAudio={autoplay}
             ipaText={currentIpaText} onToggleIPA={ipaToggle}
-            onRate={(r, wasCorrect) => onRate(r, wasCorrect)}
+            onTypedPenalty={(weight, category) => { typedPenaltyRef.current = { weight, category } }}
+            onRate={(r, wasCorrect, userAnswer) => {
+              // Session parity: an accepted slip's category lands in typing_error_marks (the
+              // future-practice capture). Programs still write no review events — the weight
+              // itself has no event to ride, so only the mark is recorded here.
+              const tp = typedPenaltyRef.current
+              typedPenaltyRef.current = null
+              if (tp?.category) {
+                new SupabaseTypingErrorMarkRepository()
+                  .record(card.id, answerSide, tp.category, answerSide === 'front' ? card.front : card.back, userAnswer)
+                  .catch(err => console.error('Failed to record typing error mark:', err))
+              }
+              onRate(r, wasCorrect)
+            }}
           />
         ) : (
           <FlashcardMode
