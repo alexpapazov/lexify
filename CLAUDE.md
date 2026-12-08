@@ -282,7 +282,7 @@ Current feature files:
   RELEARN-AS-CLOZE + STANDARD PRESET (2026-11-26, user decisions): the production "Standard"
   preset is now matching → cloze (was matching → recall). A production-direction RELEARN
   review (loop or matching-remedial) presents as a CLOZE instead of the plain typed prompt —
-  `profiles.relearn_cloze` (**migration 135 must be applied**, default ON), Settings → Due
+  `profiles.relearn_cloze` (migration 135 — applied 2026-12-07, default ON), Settings → Due
   Now → "Relearning cards" select. Runner: `relearnClozeRef` (read via a SEPARATE profiles
   select — the combined-select landmine), the cloze prefetch effect also resolves
   `relearnQ.slice(0,3)` whenever the setting is on (queue set at startRun, so clozes land
