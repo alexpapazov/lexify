@@ -98,6 +98,9 @@ function DueInner() {
   /** Last typed-penalty report from TypingMode (weight + slip category) — consumed by the
    *  onRate wrapper to record `typing_error_marks`, same capture the session pages do. */
   const typedPenaltyRef = useRef<{ weight: number; category: TypedErrorCategory | null } | null>(null)
+  /** Growth-dampening factor (1 − penalty weight) for the answer being rated — consumed by
+   *  onStageRate and multiplied with any hint factor before the credit. */
+  const penaltyGFRef = useRef<number | null>(null)
   const stateRepo = useMemo(() => new SupabaseCardStateRepository(), [])
   const programRepo = useMemo(() => new SupabaseReviewProgramRepository(), [])
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -713,18 +716,26 @@ function DueInner() {
     const onStageRate = (rating: Rating, wasCorrect = rating !== 'again') => {
       const hintGF = hintGFRef.current
       hintGFRef.current = null
+      // A penalized typed near-miss (strictness 'penalize': 0.3 spelling / 0.2 accent+article)
+      // dampens the credit's growth through the same channel as hints: factor 1 − weight.
+      // Programs write no review events, so unlike sessions the weight can't ride an event —
+      // this is the runner's scheduling teeth for the "Strict" setting.
+      const penGF = penaltyGFRef.current
+      penaltyGFRef.current = null
       setInfoOpen(false)
       setAttempt(a => a + 1)
       // The session rule: a hinted Hard wasn't a cold recall — it replays instead of clearing.
       if (!wasCorrect || rating === 'again' || (rating === 'hard' && hintGF != null)) {
         setQueue(q => [...q.filter(id => id !== word.card.id), word.card.id])   // replay in-stage
       } else {
-        clearWord(word, rating, hintGF)
+        const growthGF = hintGF != null || penGF != null ? (hintGF ?? 1) * (penGF ?? 1) : null
+        clearWord(word, rating, growthGF)
         setQueue(q => q.filter(id => id !== word.card.id))
       }
     }
     const onRelearnRate = (rating: Rating, wasCorrect = rating !== 'again') => {
       hintGFRef.current = null
+      penaltyGFRef.current = null
       setInfoOpen(false)
       setAttempt(a => a + 1)
       const eff: Rating = wasCorrect && rating !== 'again' ? rating : 'again'
@@ -831,10 +842,11 @@ function DueInner() {
             onTypedPenalty={(weight, category) => { typedPenaltyRef.current = { weight, category } }}
             onRate={(r, wasCorrect, userAnswer) => {
               // Session parity: an accepted slip's category lands in typing_error_marks (the
-              // future-practice capture). Programs still write no review events — the weight
-              // itself has no event to ride, so only the mark is recorded here.
+              // future-practice capture), and a penalized weight (0.2/0.3) becomes a growth
+              // dampener on the stage credit (programs write no review events to carry it).
               const tp = typedPenaltyRef.current
               typedPenaltyRef.current = null
+              penaltyGFRef.current = tp && tp.weight > 0 && tp.weight < 1 ? 1 - tp.weight : null
               if (tp?.category) {
                 new SupabaseTypingErrorMarkRepository()
                   .record(card.id, answerSide, tp.category, answerSide === 'front' ? card.front : card.back, userAnswer)

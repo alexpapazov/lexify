@@ -299,8 +299,13 @@ Current feature files:
   RUNNER TYPED-PENALTY MARKS (2026-12-07, from the Korean "Almost without retype" report): the runner's
   TypingMode never passed `onTypedPenalty`, so accepted slips' categories were never captured — now the
   onRate wrapper consumes a `typedPenaltyRef` and records `typing_error_marks` (session parity). Programs
-  still write NO review events, so the 0.2/0.3 near-miss WEIGHT has nowhere to ride in the runner — only
-  the mark is recorded; wiring the weight into creditRow dampening is an open design question. The report
+  write NO review events, so the 0.2/0.3 near-miss WEIGHT can't ride an event like sessions — instead
+  (same day, user: "I get almost and then it goes down from 123 to 122") the weight became a GROWTH
+  DAMPENER on the stage credit: `penaltyGFRef` = 1 − weight, multiplied with any hint factor and passed
+  to clearWord → creditRow's hintGrowthFactor channel (stability gain interpolation in reviewDueNow).
+  A penalized spelling slip still clears the stage after the retype, but earns only 70% of the growth.
+  Relearn-loop reviews are NOT dampened (relearnReview takes no growth opts — sessions don't dampen
+  relearn escapes either). The report
   itself ("Korean set to Strict but no retype on Almost") could NOT be reproduced: the ko forward_typed
   row stores spelling=penalize (verified in live DB), strictFor/clozeStrictness preserve it, and a jsdom
   mount of TypingMode with the runner's exact props shows the retype box under every deck-settings
