@@ -322,6 +322,15 @@ Current feature files:
   live DB 2026-12-07 — 677 rows converted, post-census confirms zero legacy-shaped rows remain.
   Next migration number: 137.
   (2) node_modules/psl was corrupt (dist/ missing), breaking any jsdom test run — reinstalled locally.
+  MATCHING TILE CORNER BUTTONS PERSIST (2026-12-12, user: "the i and ? should not go away after you
+  get it right"): `MatchingGame` now renders the "i" and "?" on MATCHED tiles too (dimmed). "i" stays
+  fully functional; "?" on a matched tile is a RETRACTION ("I guessed that one") — un-matches the pair,
+  counts a mistake, fires onAttempt incorrect, redo-respawns under redoMissed. The due RUNNER's
+  incorrect handler additionally takes the stage clear back (`cleared` → stageIdx when `!done`) so the
+  word replays in the coming rounds; a CREDITED final-stage clear stays written (FSRS review already
+  happened) but the remedial written check still queues. Express: an already-credited pair keeps its
+  credit (creditedRef guards the re-match); dirty blocks a second credit. Non-rating rounds auto-advance
+  on the last match, so the final pair of a round can't be retro-?'d — inherent, fine.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

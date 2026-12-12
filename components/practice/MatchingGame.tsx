@@ -98,8 +98,9 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
    */
   redoMissed?: boolean
   onRedoRound?: (pairIds: string[]) => void
-  /** Renders the "i" info/edit affordance on each unmatched tile's LEFT corner (opposite the
-   *  "?") — the owner opens its card modal (edit, set maturity, …). Omit and it's absent. */
+  /** Renders the "i" info/edit affordance on each tile's LEFT corner (opposite the "?"),
+   *  matched tiles included — the owner opens its card modal (edit, set maturity, …).
+   *  Omit and it's absent. */
   onInfo?: (pair: MatchPair) => void
 }) {
   const [audioOn, toggleAudio] = usePracticeAudio()
@@ -226,10 +227,19 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
 
   /** The tile-corner "?" — "I don't know this pairing." Counts exactly as a mismatch: both
    *  tiles flash red, the pair earns no credit (onAttempt incorrect) and, with redo lives on,
-   *  it respawns in a redo round to be done again (user request 2026-11-20). */
+   *  it respawns in a redo round to be done again (user request 2026-11-20). Also works on an
+   *  ALREADY-MATCHED tile (user request 2026-12-12 — "I guessed that one"): the pair un-matches
+   *  and replays, so a lucky elimination match can be taken back mid-round. */
   function dontKnow(pairId: string) {
     const tp = pairById(pairId)
-    if (!tp || matched.has(pairId)) return
+    if (!tp) return
+    if (matched.has(pairId)) {
+      setMatched(prev => { const n = new Set(prev); n.delete(pairId); return n })
+      setUnrated(prev => {
+        if (!prev.has(pairId)) return prev
+        const n = new Map(prev); n.delete(pairId); return n
+      })
+    }
     setMistakes(m => m + 1)
     if (redoMissed) {
       missedRef.current.add(pairId)
@@ -314,20 +324,24 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
         >
           {side === targetSide ? p.front : p.back}
         </button>
-        {!isMatched && (
-          <button
-            type="button"
-            onClick={e => { e.stopPropagation(); dontKnow(p.id) }}
-            className="absolute top-1.5 right-2.5 z-10 px-1.5 text-xl leading-none text-ink-faint/60 hover:text-danger transition-colors"
-            title="I don't know this one — counts as a miss, the pair comes back"
-          >?</button>
-        )}
-        {!isMatched && onInfo && (
+        <button
+          type="button"
+          onClick={e => { e.stopPropagation(); dontKnow(p.id) }}
+          className={`absolute top-1.5 right-2.5 z-10 px-1.5 text-xl leading-none transition-colors ${
+            isMatched ? 'text-ink-faint/30 hover:text-danger' : 'text-ink-faint/60 hover:text-danger'
+          }`}
+          title={isMatched
+            ? 'I guessed this one — take the match back, counts as a miss'
+            : "I don't know this one — counts as a miss, the pair comes back"}
+        >?</button>
+        {onInfo && (
           <button
             type="button"
             onClick={e => { e.stopPropagation(); onInfo(p) }}
             title="Card info & edit"
-            className="absolute top-1.5 left-2.5 z-10 w-6 h-6 flex items-center justify-center rounded-full border border-line/10 hover:border-line/20 text-sm font-semibold italic leading-none text-ink-faint/60 hover:text-ink transition-colors"
+            className={`absolute top-1.5 left-2.5 z-10 w-6 h-6 flex items-center justify-center rounded-full border border-line/10 hover:border-line/20 text-sm font-semibold italic leading-none hover:text-ink transition-colors ${
+              isMatched ? 'text-ink-faint/30' : 'text-ink-faint/60'
+            }`}
           >i</button>
         )}
       </div>

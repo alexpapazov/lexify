@@ -635,6 +635,11 @@ function DueInner() {
                 dirtyRef.current.add(a.pair.id)
                 missedStageRef.current.add(a.pair.id)
                 addRemedial(a.pair.id)
+                // Retro-"?" on an already-matched tile: the clean match cleared the stage, so
+                // take the clear back and let it replay. A credited final stage stays written
+                // (the FSRS review already happened) — the remedial check still queues.
+                const p = prog(a.pair.id)
+                if (p.cleared > stageIdx && !p.done) updateProgress(a.pair.id, { ...p, cleared: stageIdx })
                 if (a.confused) {
                   dirtyRef.current.add(a.confused.id)
                   missedStageRef.current.add(a.confused.id)
