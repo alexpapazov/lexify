@@ -341,6 +341,17 @@ Current feature files:
   done screen takes over (remaining empties; that branch renders before the matching board). PHONE:
   MatchingGame compacted below `sm:` (tile px-3 py-2 text-base, gap-2, space-y-1.5, outer space-y-3
   pb-3; corner buttons shrunk) so an 8-pair round fits one phone screen without scrolling.
+  REMEDIAL CHECK STEERS THE MISSED WORD (2026-12-15, user decisions, supersedes "redistributes AND
+  one remedial"): a matching miss no longer re-enters the rounds automatically — the word's path runs
+  through its remedial written check: EASY = accidental miss, forgiven (missedStage cleared, matching
+  stage cleared on the spot via clearWord); GOOD = resolved, word redistributes back into the rounds
+  (missedStage retry as before); HARD/AGAIN = re-show the CHECK after 5 min / 1 min (`relearnDueRef`
+  due-times + a 1s `clock` tick; `REMEDIAL_*_MS` consts). Plumbing: relearnId selection and the
+  chunk-effect seam gate are now DUE-filtered (a cooling remedial doesn't block rounds; its word is
+  excluded from fresh/retry while pending), chunk set to null (never []) when nothing's buildable,
+  and when only cooling remedials remain a countdown screen shows with a "Show it now" escape hatch.
+  Loop relearns untouched (no due entry = always due). relearnDueRef reset in startRun, cleaned in
+  handleInfoDelete. A wrong answer on the check = eff 'again' (1 min), like before.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

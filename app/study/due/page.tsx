@@ -60,6 +60,10 @@ const PRESETS: Record<'production' | 'recognition', { name: string; stages: Stag
   ],
 }
 
+/** Remedial written-check re-show delays (standard relearn steps, user decision 2026-12-15). */
+const REMEDIAL_AGAIN_MS = 60_000
+const REMEDIAL_HARD_MS = 5 * 60_000
+
 const dirLabel = (b: { src: string; tgt: string; direction: 'production' | 'recognition' }) =>
   b.direction === 'production'
     ? `${langName(b.tgt)} → ${langName(b.src)} · production`
@@ -233,6 +237,7 @@ function DueInner() {
     // Relearn-loop words ride along in the SAME session (user decision 2026-11-20): real
     // relearn reviews woven between rounds/cards, never a separate mode.
     relearnKindRef.current = new Map(b.words.filter(w => w.relearn).map(w => [w.card.id, 'loop' as const]))
+    relearnDueRef.current = new Map()
     setRelearnQ(b.words.filter(w => w.relearn).map(w => w.card.id))
     setView('run')
     void loadSessionCards(b)
@@ -318,6 +323,11 @@ function DueInner() {
   /** 'loop' = a real relearn-loop row (real FSRS writes); 'remedial' = a word missed during
    *  matching this session — one written check, no schedule write. */
   const relearnKindRef = useRef<Map<string, 'loop' | 'remedial'>>(new Map())
+  /** Remedial re-show times (Hard/Again on the written check — user decision 2026-12-15):
+   *  Again ≈ 1 min, Hard ≈ 5 min. No entry = due immediately. Loops never get one. */
+  const relearnDueRef = useRef<Map<string, number>>(new Map())
+  /** 1s tick while relearns pend, so cooling-down countdowns and due flips re-render. */
+  const [clock, setClock] = useState(() => Date.now())
   const addRemedial = (id: string) => {
     if (relearnKindRef.current.has(id)) return
     relearnKindRef.current.set(id, 'remedial')
@@ -339,6 +349,7 @@ function DueInner() {
     setQueue(q => q.filter(id => id !== cardId))
     setRelearnQ(q => q.filter(id => id !== cardId))
     relearnKindRef.current.delete(cardId)
+    relearnDueRef.current.delete(cardId)
     missedStageRef.current.delete(cardId)
     // An emptied matching round rebuilds from the remaining words instead of sitting blank.
     setMatchChunk(c => {
@@ -440,14 +451,26 @@ function DueInner() {
       missedStageRef.current = new Set()
     }
     if (!stageChanged && matchChunk) return
-    // Pending relearn/remedial cards drain between rounds — the next round waits for them.
-    if (relearnQ.length > 0) { if (stageChanged) setMatchChunk(null); return }
-    const fresh = active.filter(w => !missedStageRef.current.has(w.card.id))
-    const retry = active.filter(w => missedStageRef.current.has(w.card.id))
+    // A DUE relearn/remedial drains between rounds — the next round waits for it. A remedial
+    // cooling down (Hard/Again timer) does NOT block: rounds play on around it, and its word
+    // stays OUT of the rounds until its check is rated Good (user decision 2026-12-15).
+    const relearnDue = relearnQ.some(id => (relearnDueRef.current.get(id) ?? 0) <= Date.now())
+    if (relearnDue) { if (stageChanged) setMatchChunk(null); return }
+    const pendingRemedial = (id: string) => relearnQ.includes(id) && relearnKindRef.current.get(id) === 'remedial'
+    const fresh = active.filter(w => !missedStageRef.current.has(w.card.id) && !pendingRemedial(w.card.id))
+    const retry = active.filter(w => missedStageRef.current.has(w.card.id) && !pendingRemedial(w.card.id))
     dirtyRef.current = new Set()
-    setMatchChunk(nextMatchingChunk(fresh, retry))
+    const next = nextMatchingChunk(fresh, retry)
+    setMatchChunk(next.length > 0 ? next : null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, stageKind, stageIdx, matchChunk, progressV, relearnQ])
+  }, [view, stageKind, stageIdx, matchChunk, progressV, relearnQ, clock])
+
+  // Tick while relearns pend so remedial cooldowns count down and flip due on time.
+  useEffect(() => {
+    if (view !== 'run' || relearnQ.length === 0) return
+    const t = setInterval(() => setClock(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [view, relearnQ.length])
 
   // ── Card-stage queue (cloze / recall / typed) ───────────────────────────
   const [queue, setQueue] = useState<string[]>([])
@@ -623,11 +646,33 @@ function DueInner() {
     // review (Good×2/Easy escapes and schedules, Again×3 back to the pipeline); a 'remedial'
     // card is the written check a matching miss earned — practice only, no write. Never a
     // separate mode (user decision 2026-11-20).
-    const relearnId = relearnQ[0]
+    // Only a DUE relearn surfaces — a remedial cooling down after Hard/Again waits its timer out.
+    const relearnId = relearnQ.find(id => (relearnDueRef.current.get(id) ?? 0) <= clock)
     const relearnNow = relearnId != null && (stageKind !== 'matching' || !matchChunk || matchChunk.length === 0 || remaining.length === 0)
 
     if (!relearnNow && stageKind === 'matching') {
       if (!matchChunk || matchChunk.length === 0) {
+        // Nothing left but cooling-down remedials: show the countdown (with an escape hatch).
+        if (relearnQ.length > 0) {
+          const soonestId = relearnQ.reduce((a, b) =>
+            (relearnDueRef.current.get(a) ?? 0) <= (relearnDueRef.current.get(b) ?? 0) ? a : b)
+          const waitMs = Math.max(0, (relearnDueRef.current.get(soonestId) ?? 0) - clock)
+          const secs = Math.ceil(waitMs / 1000)
+          return (
+            <div className="space-y-6 pb-12">
+              {header}
+              <div className="text-center space-y-3 pt-10">
+                <p className="text-sm text-ink-muted">
+                  {`Next check in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`}
+                </p>
+                <button
+                  className="btn-ghost text-sm"
+                  onClick={() => { relearnDueRef.current.set(soonestId, 0); setClock(Date.now()) }}
+                >Show it now</button>
+              </div>
+            </div>
+          )
+        }
         return <div className="space-y-6 pb-12">{header}<p className="text-sm text-ink-muted text-center pt-8">Preparing round…</p></div>
       }
       const pairs: MatchPair[] = matchChunk.map(w => ({ id: w.card.id, front: displayText(w.card.front), back: displayText(w.card.back) }))
@@ -649,8 +694,9 @@ function DueInner() {
             }}
             onAttempt={a => {
               if (!a.correct) {
-                // No credit this round; the pair redistributes into the upcoming rounds AND
-                // earns one written check in this session (queued at the next seam).
+                // No credit this round; the pair earns a written check at the next seam and
+                // re-enters the rounds only after that check is rated Good (Easy forgives
+                // the miss outright — user decision 2026-12-15).
                 dirtyRef.current.add(a.pair.id)
                 missedStageRef.current.add(a.pair.id)
                 addRemedial(a.pair.id)
@@ -675,7 +721,7 @@ function DueInner() {
               return (
                 <div className="max-w-md mx-auto pt-10 space-y-4 text-center">
                   <p className="text-ink text-sm">
-                    Round done.{missedHere > 0 ? ` ${missedHere} missed — they'll come back mixed into the next rounds.` : ''}
+                    Round done.{missedHere > 0 ? ` ${missedHere} missed — a quick written check comes next; Good puts them back into the rounds, Easy forgives the miss.` : ''}
                   </p>
                   <button onClick={() => setMatchChunk(null)} className="btn-primary">
                     {active.length > 0 ? 'Next round' : isFinalStage ? 'Finish' : 'Next stage'}
@@ -764,8 +810,27 @@ function DueInner() {
       setAttempt(a => a + 1)
       const eff: Rating = wasCorrect && rating !== 'again' ? rating : 'again'
       if (rKind === 'remedial') {
-        if (eff === 'again') setRelearnQ(q => [...q.slice(1), card.id])
-        else { relearnKindRef.current.delete(card.id); setRelearnQ(q => q.slice(1)) }
+        // The written check a matching miss earned — its rating now steers the word's path
+        // (user decision 2026-12-15): Easy = the miss was accidental, forgiven outright — no
+        // re-match, the matching stage clears on the spot; Good = proven, back into the
+        // matching rounds; Hard/Again = see this check again after a standard delay
+        // (5 min / 1 min) — the word stays out of the rounds until a Good or Easy.
+        if (eff === 'easy') {
+          relearnKindRef.current.delete(card.id)
+          relearnDueRef.current.delete(card.id)
+          missedStageRef.current.delete(card.id)
+          setRelearnQ(q => q.filter(id => id !== card.id))
+          if (clearedFor(word.card.id) === stageIdx) clearWord(word, 'good')
+          return
+        }
+        if (eff === 'good') {
+          relearnKindRef.current.delete(card.id)
+          relearnDueRef.current.delete(card.id)
+          setRelearnQ(q => q.filter(id => id !== card.id))
+          return
+        }
+        relearnDueRef.current.set(card.id, Date.now() + (eff === 'hard' ? REMEDIAL_HARD_MS : REMEDIAL_AGAIN_MS))
+        setRelearnQ(q => [...q.filter(id => id !== card.id), card.id])
         return
       }
       const out = relearnReview(word.state, batch.direction, eff, deps())
@@ -819,7 +884,7 @@ function DueInner() {
         {header}
         {relearnNow && (
           <p className="text-xs text-ink-faint text-center uppercase tracking-wider">
-            {rKind === 'loop' ? 'Relearning — two Goods in a row (or Easy) puts it back on schedule' : 'Missed in matching — get it right once to move on'}
+            {rKind === 'loop' ? 'Relearning — two Goods in a row (or Easy) puts it back on schedule' : 'Missed in matching — Good sends it back into the rounds, Easy forgives the miss, Hard/Again re-check it in a few minutes'}
           </p>
         )}
         {typedPresentation ? (
