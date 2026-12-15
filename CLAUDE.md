@@ -331,6 +331,16 @@ Current feature files:
   happened) but the remedial written check still queues. Express: an already-credited pair keeps its
   credit (creditedRef guards the re-match); dirty blocks a second credit. Non-rating rounds auto-advance
   on the last match, so the final pair of a round can't be retro-?'d — inherent, fine.
+  FAST-TRACK ARROW + PHONE FIT (2026-12-15, user decisions): a CLEANLY matched tile in the DUE RUNNER
+  (no miss/"?" on that pair this board — `dirtyLocalRef` in MatchingGame) shows a "→" bottom-right:
+  pressing it finishes the word NOW at `FAST_TRACK_STRENGTH = 0.65` (engine/program.ts) — an immediate
+  per-word lock-in (`fastTrackWord`: boostRow at 0.65 from the idempotent base, done:'locked', interval-
+  only, NO FSRS review; user wanted more than matching's 0.4 but less than a full review). Tile then
+  shows ✓ and loses its "?" retraction. Hidden when matching is the final stage (`isFinalStage` — the
+  match already credits) and in express/practice (prop not passed). If every word gets fast-tracked the
+  done screen takes over (remaining empties; that branch renders before the matching board). PHONE:
+  MatchingGame compacted below `sm:` (tile px-3 py-2 text-base, gap-2, space-y-1.5, outer space-y-3
+  pb-3; corner buttons shrunk) so an 8-pair round fits one phone screen without scrolling.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

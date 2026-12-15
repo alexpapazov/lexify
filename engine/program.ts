@@ -30,6 +30,11 @@ export const STAGE_STRENGTH: Record<StageKind, number> = {
   typed:    1,
 }
 
+/** The matched-tile "→" (Due Now runner): the learner is confident, so the word finishes on
+ *  the spot with a boost stronger than matching's 0.4 but short of a full review — a clean
+ *  match plus stated confidence isn't a demonstrated production (user decision 2026-12-15). */
+export const FAST_TRACK_STRENGTH = 0.65
+
 export const STAGE_LABEL: Record<StageKind, string> = {
   matching: 'Matching',
   cloze:    'Cloze',

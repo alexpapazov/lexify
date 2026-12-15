@@ -28,7 +28,7 @@ import { apiUrl } from '@/lib/apiBase'
 import { buildCalibrationMap, buildEnabledTracksMap, buildRetentionMap, type EnabledTracks } from '@/lib/sessionLimits'
 import { buildProgramBatches, nextMatchingChunk, type ProgramBatch, type ProgramWord } from '@/lib/programPool'
 import { boostRow, creditRow, relearnReview, finalizeStalePrograms, openProgramsForToday, rowInterval, splitStates, type ProgramDeps } from '@/lib/program'
-import { earnedStrength, finalStageRating, stagesForDirection, STAGE_LABEL, STAGE_STRENGTH, type StageKind, type WordProgress } from '@/engine/program'
+import { earnedStrength, FAST_TRACK_STRENGTH, finalStageRating, stagesForDirection, STAGE_LABEL, STAGE_STRENGTH, type StageKind, type WordProgress } from '@/engine/program'
 import { initialCardState } from '@/engine/pipeline'
 import { MatchingGame, type MatchPair } from '@/components/practice/MatchingGame'
 import { FlashcardMode } from '@/components/session/FlashcardMode'
@@ -381,6 +381,24 @@ function DueInner() {
     }
   }
 
+  /** The matched-tile "→": the learner is confident, so the word finishes NOW at
+   *  FAST_TRACK_STRENGTH (0.65) instead of riding the rest of the chain — an immediate
+   *  per-word lock-in at an upgraded strength (interval-only boost, no FSRS review). */
+  function fastTrackWord(pairId: string) {
+    const w = matchChunk?.find(x => x.card.id === pairId)
+    if (!w || !batch || dirtyRef.current.has(pairId)) return
+    const p = prog(pairId)
+    if (p.done) return
+    const base = p.base ?? rowInterval(w.state, batch.direction)
+    const boosted = boostRow(w.state, batch.direction, FAST_TRACK_STRENGTH, deps(), base)
+    if (boosted !== w.state) {
+      saveQueueRef.current = saveQueueRef.current
+        .then(() => stateRepo.upsert(boosted).then(() => undefined))
+        .catch(err => console.error('[program] fast-track failed:', err))
+    }
+    updateProgress(pairId, { cleared: Math.max(p.cleared, stageIdx + 1), base, done: 'locked' })
+  }
+
   /** Cashes out every progressed word's current boost now (the "too tired" button). */
   async function lockInNow() {
     if (!batch || !program) return
@@ -622,6 +640,7 @@ function DueInner() {
             key={`${program.id}-${stageIdx}-${matchChunk[0]!.card.id}`}
             pairs={pairs}
             onInfo={p => { if (sessionCards.has(p.id)) setMatchInfoId(p.id) }}
+            onFastTrack={isFinalStage ? undefined : p => fastTrackWord(p.id)}
             onExit={() => setView('batches')}
             onSpeakTarget={p => {
               if (!autoplayGlobalRef.current) return

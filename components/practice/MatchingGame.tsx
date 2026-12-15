@@ -63,7 +63,7 @@ export interface MatchAttempt {
   confused?: MatchPair
 }
 
-export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget, onAttempt, renderFinish, shouldCollectRating, onRateMatch, redoMissed, onRedoRound, onInfo }: {
+export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget, onAttempt, renderFinish, shouldCollectRating, onRateMatch, redoMissed, onRedoRound, onInfo, onFastTrack }: {
   pairs:  MatchPair[]
   onExit: () => void
   /** Which column holds the target-language words. */
@@ -102,6 +102,10 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
    *  matched tiles included — the owner opens its card modal (edit, set maturity, …).
    *  Omit and it's absent. */
   onInfo?: (pair: MatchPair) => void
+  /** Renders a "→" on a CLEANLY matched tile (no miss/"?" on that pair this board) — the
+   *  learner is confident and finishes the word right now (Due Now fast-track, user request
+   *  2026-12-15). Once pressed the tile shows a ✓ and loses its "?" retraction. */
+  onFastTrack?: (pair: MatchPair) => void
 }) {
   const [audioOn, toggleAudio] = usePracticeAudio()
   const [rounds,   setRounds]   = useState<Round[]>(() => buildRounds(pairs))
@@ -117,6 +121,11 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
   const [missedCount, setMissedCount] = useState(0)
   /** Matched pairs awaiting a rating (pair id → the tile side carrying the overlay). */
   const [unrated, setUnrated] = useState<Map<string, 'left' | 'right'>>(new Map())
+  /** Pairs touched by any mismatch or "?" on this board — their match isn't clean, so the
+   *  fast-track "→" never shows for them. */
+  const dirtyLocalRef = useRef<Set<string>>(new Set())
+  /** Pairs the learner fast-tracked (the "→"): done for good — ✓ replaces the corner controls. */
+  const [fastTracked, setFastTracked] = useState<Set<string>>(new Set())
   const [elapsed,  setElapsed]  = useState(0)
   const [finished, setFinished] = useState(false)
   const startRef = useRef(Date.now())
@@ -212,6 +221,8 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
       advanceIfRoundDone(nextMatched)
     } else {
       setMistakes(m => m + 1)
+      dirtyLocalRef.current.add(leftId)
+      dirtyLocalRef.current.add(rightId)
       if (redoMissed) {
         missedRef.current.add(targetId)
         const other = pairById(otherId)
@@ -241,6 +252,7 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
       })
     }
     setMistakes(m => m + 1)
+    dirtyLocalRef.current.add(pairId)
     if (redoMissed) {
       missedRef.current.add(pairId)
       setMissedCount(missedRef.current.size)
@@ -310,12 +322,14 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
     const isSelected = (side === 'left' ? selLeft : selRight) === p.id
     const isWrong    = wrong !== null && (side === 'left' ? wrong.left : wrong.right) === p.id
     const isRating   = unrated.get(p.id) === side
+    const isFast     = fastTracked.has(p.id)
+    const canFast    = isMatched && !isFast && !!onFastTrack && !dirtyLocalRef.current.has(p.id)
     const button = (
       <div key={`${side}-${p.id}`} className="relative">
         <button
           onClick={() => !isMatched && pick(side, p.id)}
           disabled={isMatched}
-          className={`w-full rounded-card border px-5 py-5 text-2xl leading-snug transition-all select-none ${
+          className={`w-full rounded-card border px-3 py-2 text-base sm:px-5 sm:py-5 sm:text-2xl leading-snug transition-all select-none ${
             isMatched  ? 'border-success/30 bg-success/5 text-ink-faint/50' :
             isWrong    ? 'border-danger bg-danger/10 text-danger' :
             isSelected ? 'border-accent bg-accent/10 text-accent-soft scale-[1.02]' :
@@ -324,22 +338,39 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
         >
           {side === targetSide ? p.front : p.back}
         </button>
-        <button
-          type="button"
-          onClick={e => { e.stopPropagation(); dontKnow(p.id) }}
-          className={`absolute top-1.5 right-2.5 z-10 px-1.5 text-xl leading-none transition-colors ${
-            isMatched ? 'text-ink-faint/30 hover:text-danger' : 'text-ink-faint/60 hover:text-danger'
-          }`}
-          title={isMatched
-            ? 'I guessed this one — take the match back, counts as a miss'
-            : "I don't know this one — counts as a miss, the pair comes back"}
-        >?</button>
+        {!isFast && (
+          <button
+            type="button"
+            onClick={e => { e.stopPropagation(); dontKnow(p.id) }}
+            className={`absolute top-1 right-2 sm:top-1.5 sm:right-2.5 z-10 px-1.5 text-base sm:text-xl leading-none transition-colors ${
+              isMatched ? 'text-ink-faint/30 hover:text-danger' : 'text-ink-faint/60 hover:text-danger'
+            }`}
+            title={isMatched
+              ? 'I guessed this one — take the match back, counts as a miss'
+              : "I don't know this one — counts as a miss, the pair comes back"}
+          >?</button>
+        )}
+        {canFast && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation()
+              setFastTracked(prev => new Set(prev).add(p.id))
+              onFastTrack!(p)
+            }}
+            className="absolute bottom-1 right-2 sm:bottom-1.5 sm:right-2.5 z-10 px-1.5 text-base sm:text-xl leading-none text-success/60 hover:text-success transition-colors"
+            title="I've got this — finish this word now with a bigger boost (skips the later stages)"
+          >→</button>
+        )}
+        {isFast && (
+          <span className="absolute bottom-1 right-2 sm:bottom-1.5 sm:right-2.5 z-10 px-1.5 text-base sm:text-xl leading-none text-success/50" title="Finished early">✓</span>
+        )}
         {onInfo && (
           <button
             type="button"
             onClick={e => { e.stopPropagation(); onInfo(p) }}
             title="Card info & edit"
-            className={`absolute top-1.5 left-2.5 z-10 w-6 h-6 flex items-center justify-center rounded-full border border-line/10 hover:border-line/20 text-sm font-semibold italic leading-none hover:text-ink transition-colors ${
+            className={`absolute top-1 left-2 sm:top-1.5 sm:left-2.5 z-10 w-5 h-5 text-xs sm:w-6 sm:h-6 sm:text-sm flex items-center justify-center rounded-full border border-line/10 hover:border-line/20 font-semibold italic leading-none hover:text-ink transition-colors ${
               isMatched ? 'text-ink-faint/30' : 'text-ink-faint/60'
             }`}
           >i</button>
@@ -369,7 +400,7 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
 
   const done = matched.size
   return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-12">
+    <div className="space-y-3 sm:space-y-6 max-w-4xl mx-auto pb-3 sm:pb-12">
       <div className="flex items-center justify-between gap-4">
         <button onClick={onExit} className="text-sm text-ink-faint hover:text-ink transition-colors">✕ End practice</button>
         <div className="flex items-center gap-4 text-sm text-ink-muted tabular-nums">
@@ -391,9 +422,9 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
       )}
 
       {/* Two independent-shuffled columns; tap one from each. */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">{current!.left.map(p => tile('left', p))}</div>
-        <div className="space-y-2">{current!.right.map(p => tile('right', p))}</div>
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <div className="space-y-1.5 sm:space-y-2">{current!.left.map(p => tile('left', p))}</div>
+        <div className="space-y-1.5 sm:space-y-2">{current!.right.map(p => tile('right', p))}</div>
       </div>
 
       {ratingMode && current!.pairs.every(p => matched.has(p.id)) && (
