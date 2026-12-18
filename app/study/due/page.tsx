@@ -735,14 +735,10 @@ function DueInner() {
             }}
             // The board stays up after the last match (user request 2026-12-18) so the
             // fast-track "→" and "?" stay reachable; Continue (or Enter) moves on.
-            holdAtRoundEnd={(() => {
-              const missedHere = matchChunk.filter(w => prog(w.card.id).cleared === stageIdx && !prog(w.card.id).done).length
-              return {
-                label: active.length > 0 ? 'Next round' : isFinalStage ? 'Finish' : 'Next stage',
-                note: missedHere > 0 ? `${missedHere} missed — a quick written check comes next; Good puts them back into the rounds, Easy forgives the miss.` : undefined,
-                onContinue: () => setMatchChunk(null),
-              }
-            })()}
+            holdAtRoundEnd={{
+              label: active.length > 0 ? 'Next round' : isFinalStage ? 'Finish' : 'Next stage',
+              onContinue: () => setMatchChunk(null),
+            }}
           />
           {infoCard && infoDeck && (
             <CardEditModal

@@ -110,7 +110,7 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
    *  stays up so matched-tile controls (fast-track "→", "?") remain reachable, and a Continue
    *  button appears below it (Enter also continues). The owner swaps boards itself via
    *  `onContinue`; the built-in finished screen never shows. */
-  holdAtRoundEnd?: { label: string; note?: string; onContinue: () => void }
+  holdAtRoundEnd?: { label: string; onContinue: () => void }
   /** Renders a "↺" on each matched tile's bottom-LEFT corner (user request 2026-12-18):
    *  a pure misclick undo — un-matches the pair with NO mistake counted (unlike "?"), and
    *  tells the owner to take back whatever the match earned (stage clear, fast-track). */
@@ -472,13 +472,9 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
       </div>
 
       {holdAtRoundEnd && roundComplete && (
-        <div className="text-center space-y-1.5 pt-1 sm:pt-2">
-          {holdAtRoundEnd.note && <p className="text-xs sm:text-sm text-ink">{holdAtRoundEnd.note}</p>}
-          <button autoFocus className="btn-primary px-10" onClick={holdAtRoundEnd.onContinue}>
-            {holdAtRoundEnd.label}
-          </button>
-          <p className="text-xs text-ink-faint">Enter ↵</p>
-        </div>
+        <button autoFocus className="btn-primary w-full py-2.5 sm:py-3" onClick={holdAtRoundEnd.onContinue}>
+          {holdAtRoundEnd.label}
+        </button>
       )}
 
       {ratingMode && current!.pairs.every(p => matched.has(p.id)) && (
