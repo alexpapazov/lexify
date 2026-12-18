@@ -352,6 +352,14 @@ Current feature files:
   and when only cooling remedials remain a countdown screen shows with a "Show it now" escape hatch.
   Loop relearns untouched (no due entry = always due). relearnDueRef reset in startRun, cleaned in
   handleInfoDelete. A wrong answer on the check = eff 'again' (1 min), like before.
+  BOARD HOLDS AT ROUND END (2026-12-18, user: last match auto-advanced past the fast-track arrow):
+  runner matching rounds no longer auto-advance on the last match — `MatchingGame.holdAtRoundEnd`
+  ({label, note, onContinue}) keeps the board up with a Continue button below (autoFocus; a window
+  Enter listener also continues, ignoring INPUT/TEXTAREA/contentEditable targets), so matched-tile
+  controls (→ fast-track, ? retraction) stay reachable. The runner's renderFinish screen was replaced
+  by this prop (same label/missed-note logic, onContinue = setMatchChunk(null)); express/practice
+  keep renderFinish + auto-advance. A retro-"?" while holding un-completes the round and the
+  Continue block disappears until re-matched.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

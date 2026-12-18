@@ -63,7 +63,7 @@ export interface MatchAttempt {
   confused?: MatchPair
 }
 
-export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget, onAttempt, renderFinish, shouldCollectRating, onRateMatch, redoMissed, onRedoRound, onInfo, onFastTrack }: {
+export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget, onAttempt, renderFinish, shouldCollectRating, onRateMatch, redoMissed, onRedoRound, onInfo, onFastTrack, holdAtRoundEnd }: {
   pairs:  MatchPair[]
   onExit: () => void
   /** Which column holds the target-language words. */
@@ -106,6 +106,11 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
    *  learner is confident and finishes the word right now (Due Now fast-track, user request
    *  2026-12-15). Once pressed the tile shows a ✓ and loses its "?" retraction. */
   onFastTrack?: (pair: MatchPair) => void
+  /** Runner mode (user request 2026-12-18): the last match never auto-advances — the board
+   *  stays up so matched-tile controls (fast-track "→", "?") remain reachable, and a Continue
+   *  button appears below it (Enter also continues). The owner swaps boards itself via
+   *  `onContinue`; the built-in finished screen never shows. */
+  holdAtRoundEnd?: { label: string; note?: string; onContinue: () => void }
 }) {
   const [audioOn, toggleAudio] = usePracticeAudio()
   const [rounds,   setRounds]   = useState<Round[]>(() => buildRounds(pairs))
@@ -142,6 +147,20 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
   }, [finished])
 
   useEffect(() => () => { if (wrongTimer.current) clearTimeout(wrongTimer.current) }, [])
+
+  // Hold mode: Enter continues once the round is fully matched (unless typing in a modal).
+  const roundComplete = current != null && current.pairs.every(p => matched.has(p.id))
+  useEffect(() => {
+    if (!holdAtRoundEnd || !roundComplete) return
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (e.key === 'Enter') { e.preventDefault(); holdAtRoundEnd.onContinue() }
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdAtRoundEnd, roundComplete])
 
   const pairById = (id: string) => rounds.flatMap(r => r.pairs).find(p => p.id === id)
 
@@ -218,6 +237,8 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
         }
         return
       }
+      // Hold mode: completing the round leaves the board up — the Continue button advances.
+      if (holdAtRoundEnd) return
       advanceIfRoundDone(nextMatched)
     } else {
       setMistakes(m => m + 1)
@@ -426,6 +447,16 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
         <div className="space-y-1.5 sm:space-y-2">{current!.left.map(p => tile('left', p))}</div>
         <div className="space-y-1.5 sm:space-y-2">{current!.right.map(p => tile('right', p))}</div>
       </div>
+
+      {holdAtRoundEnd && roundComplete && (
+        <div className="text-center space-y-1.5 pt-1 sm:pt-2">
+          {holdAtRoundEnd.note && <p className="text-xs sm:text-sm text-ink">{holdAtRoundEnd.note}</p>}
+          <button autoFocus className="btn-primary px-10" onClick={holdAtRoundEnd.onContinue}>
+            {holdAtRoundEnd.label}
+          </button>
+          <p className="text-xs text-ink-faint">Enter ↵</p>
+        </div>
+      )}
 
       {ratingMode && current!.pairs.every(p => matched.has(p.id)) && (
         <div className="text-center space-y-1.5 pt-2">

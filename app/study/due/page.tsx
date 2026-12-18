@@ -716,19 +716,16 @@ function DueInner() {
               const w = matchChunk.find(x => x.card.id === a.pair.id)
               if (w && clearedFor(w.card.id) === stageIdx) clearWord(w, 'good')
             }}
-            renderFinish={() => {
+            // The board stays up after the last match (user request 2026-12-18) so the
+            // fast-track "→" and "?" stay reachable; Continue (or Enter) moves on.
+            holdAtRoundEnd={(() => {
               const missedHere = matchChunk.filter(w => prog(w.card.id).cleared === stageIdx && !prog(w.card.id).done).length
-              return (
-                <div className="max-w-md mx-auto pt-10 space-y-4 text-center">
-                  <p className="text-ink text-sm">
-                    Round done.{missedHere > 0 ? ` ${missedHere} missed — a quick written check comes next; Good puts them back into the rounds, Easy forgives the miss.` : ''}
-                  </p>
-                  <button onClick={() => setMatchChunk(null)} className="btn-primary">
-                    {active.length > 0 ? 'Next round' : isFinalStage ? 'Finish' : 'Next stage'}
-                  </button>
-                </div>
-              )
-            }}
+              return {
+                label: active.length > 0 ? 'Next round' : isFinalStage ? 'Finish' : 'Next stage',
+                note: missedHere > 0 ? `${missedHere} missed — a quick written check comes next; Good puts them back into the rounds, Easy forgives the miss.` : undefined,
+                onContinue: () => setMatchChunk(null),
+              }
+            })()}
           />
           {infoCard && infoDeck && (
             <CardEditModal
