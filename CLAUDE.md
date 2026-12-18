@@ -360,6 +360,13 @@ Current feature files:
   by this prop (same label/missed-note logic, onContinue = setMatchChunk(null)); express/practice
   keep renderFinish + auto-advance. A retro-"?" while holding un-completes the round and the
   Continue block disappears until re-matched.
+  MATCHED-TILE ↺ RESET (2026-12-18, user: misclick undo): matched tiles in the runner also show a
+  "↺" bottom-LEFT (`MatchingGame.onResetMatch`, runner-only) — a PURE undo, unlike "?": un-matches
+  with no mistake/dirty/remedial, and `resetMatchWord` takes back what the match earned — rewinds
+  progress (cleared → stageIdx, done flag dropped) and, when a fast-track boost or final-stage
+  credit was written, restores the PRE-MATCH row (`word.state` is never mutated by boostRow/
+  creditRow, so upserting it is a clean DB rewind). Also clears the tile's fastTracked ✓ so a
+  re-match can re-arrow. Tile corners now: i top-left, ? top-right, →/✓ bottom-right, ↺ bottom-left.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

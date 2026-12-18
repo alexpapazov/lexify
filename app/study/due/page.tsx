@@ -410,6 +410,22 @@ function DueInner() {
     updateProgress(pairId, { cleared: Math.max(p.cleared, stageIdx + 1), base, done: 'locked' })
   }
 
+  /** The matched-tile "↺" (misclick undo): takes back whatever the match earned — the stage
+   *  clear, and any write a fast-track (boost) or final-stage clear (credit) made. Safe
+   *  because boostRow/creditRow derive NEW rows and `word.state` keeps the pre-match one;
+   *  restoring it rewinds the DB to before the match. No miss, no remedial, no mistake. */
+  function resetMatchWord(pairId: string) {
+    const w = matchChunk?.find(x => x.card.id === pairId)
+    if (!w || !batch) return
+    const p = prog(pairId)
+    if (p.done === 'locked' || p.done === 'credited') {
+      saveQueueRef.current = saveQueueRef.current
+        .then(() => stateRepo.upsert(w.state).then(() => undefined))
+        .catch(err => console.error('[program] reset failed:', err))
+    }
+    if (p.cleared > stageIdx || p.done) updateProgress(pairId, { cleared: stageIdx, base: p.base })
+  }
+
   /** Cashes out every progressed word's current boost now (the "too tired" button). */
   async function lockInNow() {
     if (!batch || !program) return
@@ -686,6 +702,7 @@ function DueInner() {
             pairs={pairs}
             onInfo={p => { if (sessionCards.has(p.id)) setMatchInfoId(p.id) }}
             onFastTrack={isFinalStage ? undefined : p => fastTrackWord(p.id)}
+            onResetMatch={p => resetMatchWord(p.id)}
             onExit={() => setView('batches')}
             onSpeakTarget={p => {
               if (!autoplayGlobalRef.current) return

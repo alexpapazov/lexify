@@ -63,7 +63,7 @@ export interface MatchAttempt {
   confused?: MatchPair
 }
 
-export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget, onAttempt, renderFinish, shouldCollectRating, onRateMatch, redoMissed, onRedoRound, onInfo, onFastTrack, holdAtRoundEnd }: {
+export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget, onAttempt, renderFinish, shouldCollectRating, onRateMatch, redoMissed, onRedoRound, onInfo, onFastTrack, holdAtRoundEnd, onResetMatch }: {
   pairs:  MatchPair[]
   onExit: () => void
   /** Which column holds the target-language words. */
@@ -111,6 +111,10 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
    *  button appears below it (Enter also continues). The owner swaps boards itself via
    *  `onContinue`; the built-in finished screen never shows. */
   holdAtRoundEnd?: { label: string; note?: string; onContinue: () => void }
+  /** Renders a "↺" on each matched tile's bottom-LEFT corner (user request 2026-12-18):
+   *  a pure misclick undo — un-matches the pair with NO mistake counted (unlike "?"), and
+   *  tells the owner to take back whatever the match earned (stage clear, fast-track). */
+  onResetMatch?: (pair: MatchPair) => void
 }) {
   const [audioOn, toggleAudio] = usePracticeAudio()
   const [rounds,   setRounds]   = useState<Round[]>(() => buildRounds(pairs))
@@ -285,6 +289,17 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
     wrongTimer.current = setTimeout(() => setWrong(null), 500)
   }
 
+  /** The matched-tile "↺" — a pure misclick undo: un-matches the pair with NO mistake
+   *  counted, no red flash, no dirty mark; the owner takes back whatever the match earned. */
+  function resetMatch(pairId: string) {
+    const tp = pairById(pairId)
+    if (!tp || !matched.has(pairId)) return
+    setMatched(prev => { const n = new Set(prev); n.delete(pairId); return n })
+    setUnrated(prev => { if (!prev.has(pairId)) return prev; const n = new Map(prev); n.delete(pairId); return n })
+    setFastTracked(prev => { if (!prev.has(pairId)) return prev; const n = new Set(prev); n.delete(pairId); return n })
+    onResetMatch?.(tp)
+  }
+
   function pick(side: 'left' | 'right', id: string) {
     // Hearing the word is part of matching it — every tap of a target-language tile speaks it.
     if (side === targetSide && audioOn) {
@@ -385,6 +400,14 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
         )}
         {isFast && (
           <span className="absolute bottom-1 right-2 sm:bottom-1.5 sm:right-2.5 z-10 px-1.5 text-base sm:text-xl leading-none text-success/50" title="Finished early">✓</span>
+        )}
+        {isMatched && onResetMatch && (
+          <button
+            type="button"
+            onClick={e => { e.stopPropagation(); resetMatch(p.id) }}
+            className="absolute bottom-1 left-2 sm:bottom-1.5 sm:left-2.5 z-10 px-1.5 text-base sm:text-xl leading-none text-ink-faint/30 hover:text-ink transition-colors"
+            title="Misclick? Reset this pair — undoes the match, no penalty"
+          >↺</button>
         )}
         {onInfo && (
           <button
