@@ -35,7 +35,11 @@ export function buildProgramBatches(
   forward: Map<string, CardState>,
   reverse: Map<string, CardState>,
   tracksByPair: Map<string, EnabledTracks>,
-  now: Date,
+  /** The turnover-aware local study-day — DATE-based dueness, the same rule as the dashboard's
+   *  `deckDuePools` (lib/todayPools). A strict timestamp check here made cards due later TODAY
+   *  (relearn-loop timers, intraday snaps) count on the dashboard but vanish from this page —
+   *  the 2026-12-19 "11 due but nothing listed" ghost report. */
+  day: { tz: string; today: string },
 ): ProgramBatch[] {
   const batches = new Map<string, ProgramBatch>()
   const batch = (src: string, tgt: string, direction: ProgramBatch['direction']): ProgramBatch => {
@@ -44,7 +48,8 @@ export function buildProgramBatches(
     if (!b) { b = { key, src, tgt, direction, words: [], relearning: 0 }; batches.set(key, b) }
     return b
   }
-  const isDue = (iso: string | null | undefined) => iso != null && new Date(iso).getTime() <= now.getTime()
+  const isDue = (iso: string | null | undefined) =>
+    iso != null && new Date(iso).toLocaleDateString('en-CA', { timeZone: day.tz }) <= day.today
 
   for (const card of cards) {
     const tracks = tracksByPair.get(`${card.sourceLanguage}|${card.targetLanguage}`)

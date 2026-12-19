@@ -190,7 +190,7 @@ function DueInner() {
         calMapRef.current = buildCalibrationMap(paramRows)
         const split = splitStates(states)
         forwardRef.current = split.forward
-        setBatches(buildProgramBatches(cards, split.forward, split.reverse, tracksRef.current, new Date()))
+        setBatches(buildProgramBatches(cards, split.forward, split.reverse, tracksRef.current, { tz, today: todayRef.current }))
         setTodayPrograms(open)
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e))

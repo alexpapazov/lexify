@@ -380,6 +380,12 @@ Current feature files:
   queue re-keys via stageKeyRef). Only when EVERY remaining word is parked does stageBasis fall
   back to all remaining — that's the one genuine countdown-screen case. stage derivations now
   depend on `clock`.
+  GHOST DUE COUNT FIXED (2026-12-19, user: dashboard "11 due" but the Due page said nothing due):
+  `buildProgramBatches` used a strict TIMESTAMP check while the dashboard's `deckDuePools` is
+  DATE-based (due any time today, turnover-aware) — rows due later today (relearn-loop timers,
+  intraday snaps) counted on the dashboard but built no batch. The builder now takes
+  `day: { tz, today }` instead of `now` and uses the same en-CA toLocaleDateString ≤ today rule;
+  the due page passes its already-computed tz + todayRef. Tests updated (DAY const).
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

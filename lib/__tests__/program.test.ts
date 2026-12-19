@@ -6,6 +6,7 @@ import type { EnabledTracks } from '../sessionLimits'
 
 const NOW = new Date('2026-11-20T12:00:00.000Z')
 const iso = (d: number) => new Date(NOW.getTime() + d * 86_400_000).toISOString()
+const DAY = { tz: 'UTC', today: '2026-11-20' }
 
 function card(id: string, front = id, back = `${id}-gloss`): Card {
   return {
@@ -149,7 +150,7 @@ describe('buildProgramBatches', () => {
   const tracks = new Map<string, EnabledTracks>([['fr|en', { typed: false, smart: true, recall: false, reverse: true } as EnabledTracks]])
 
   it('splits per direction; relearning rows ride along FLAGGED (same session, never a link-out)', () => {
-    const batches = buildProgramBatches(cards, forward, reverse, tracks, NOW)
+    const batches = buildProgramBatches(cards, forward, reverse, tracks, DAY)
     const prod = batches.find(b => b.direction === 'production')!
     const rec  = batches.find(b => b.direction === 'recognition')!
     expect(prod.words.filter(w => !w.relearn).map(w => w.card.id).sort()).toEqual(['a', 'd'])
@@ -160,7 +161,7 @@ describe('buildProgramBatches', () => {
 
   it('a single-direction pair produces no recognition batch', () => {
     const single = new Map<string, EnabledTracks>([['fr|en', { typed: false, smart: true, recall: false, reverse: false } as EnabledTracks]])
-    const batches = buildProgramBatches(cards, forward, reverse, single, NOW)
+    const batches = buildProgramBatches(cards, forward, reverse, single, DAY)
     expect(batches.some(b => b.direction === 'recognition')).toBe(false)
   })
 })
