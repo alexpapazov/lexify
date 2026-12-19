@@ -289,14 +289,17 @@ export function MatchingGame({ pairs, onExit, targetSide = 'left', onSpeakTarget
     wrongTimer.current = setTimeout(() => setWrong(null), 500)
   }
 
-  /** The matched-tile "↺" — a pure misclick undo: un-matches the pair with NO mistake
-   *  counted, no red flash, no dirty mark; the owner takes back whatever the match earned. */
+  /** The matched-tile "↺" — a pure misclick undo: un-matches the pair AND erases its slate
+   *  for this board (dirty mark, missed life) so the redo is judged fresh — a clean re-match
+   *  clears and can fast-track, as if the fumble never happened (user fix 2026-12-19). */
   function resetMatch(pairId: string) {
     const tp = pairById(pairId)
     if (!tp || !matched.has(pairId)) return
     setMatched(prev => { const n = new Set(prev); n.delete(pairId); return n })
     setUnrated(prev => { if (!prev.has(pairId)) return prev; const n = new Map(prev); n.delete(pairId); return n })
     setFastTracked(prev => { if (!prev.has(pairId)) return prev; const n = new Set(prev); n.delete(pairId); return n })
+    dirtyLocalRef.current.delete(pairId)
+    if (missedRef.current.delete(pairId)) setMissedCount(missedRef.current.size)
     onResetMatch?.(tp)
   }
 

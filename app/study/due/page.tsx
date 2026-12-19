@@ -413,10 +413,19 @@ function DueInner() {
   /** The matched-tile "↺" (misclick undo): takes back whatever the match earned — the stage
    *  clear, and any write a fast-track (boost) or final-stage clear (credit) made. Safe
    *  because boostRow/creditRow derive NEW rows and `word.state` keeps the pre-match one;
-   *  restoring it rewinds the DB to before the match. No miss, no remedial, no mistake. */
+   *  restoring it rewinds the DB to before the match. It ALSO erases the word's miss slate
+   *  (dirty, missedStage, the queued remedial check — user fix 2026-12-19), so a clean
+   *  re-match clears normally instead of still riding the miss path. */
   function resetMatchWord(pairId: string) {
     const w = matchChunk?.find(x => x.card.id === pairId)
     if (!w || !batch) return
+    dirtyRef.current.delete(pairId)
+    missedStageRef.current.delete(pairId)
+    if (relearnKindRef.current.get(pairId) === 'remedial') {
+      relearnKindRef.current.delete(pairId)
+      relearnDueRef.current.delete(pairId)
+      setRelearnQ(q => q.filter(id => id !== pairId))
+    }
     const p = prog(pairId)
     if (p.done === 'locked' || p.done === 'credited') {
       saveQueueRef.current = saveQueueRef.current

@@ -367,6 +367,11 @@ Current feature files:
   credit was written, restores the PRE-MATCH row (`word.state` is never mutated by boostRow/
   creditRow, so upserting it is a clean DB rewind). Also clears the tile's fastTracked ✓ so a
   re-match can re-arrow. Tile corners now: i top-left, ? top-right, →/✓ bottom-right, ↺ bottom-left.
+  2026-12-19 fix (user: "reset then right still counts as wrong"): ↺ also ERASES the pair's miss
+  slate — MatchingGame drops dirtyLocal + missed life; the runner drops dirtyRef/missedStageRef and
+  removes the pair's QUEUED remedial (kind 'remedial' only — loop relearns untouched) — so the
+  re-match is judged fresh (clean clear + arrow). The mistakes ✗ counter is display-only and keeps
+  the tally. Per-pair: a mismatch's OTHER pair keeps its own miss.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER
