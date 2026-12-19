@@ -359,16 +359,28 @@ function DueInner() {
     })
   }
   const remaining = pool.filter(w => !prog(w.card.id).done)
+  /** A word whose remedial check is COOLING (Hard/Again timer not elapsed) is PARKED: it
+   *  holds neither the stage pointer nor the rounds back — the run moves on to the next
+   *  stage and the check weaves back in when due (user report 2026-12-19: 65 cleared words
+   *  were stuck behind one 2-minute countdown). When only parked words remain, they ARE the
+   *  stage basis again, which is the genuine countdown-screen case. */
+  const parkedWord = (id: string) =>
+    relearnKindRef.current.get(id) === 'remedial' && relearnQ.includes(id) &&
+    (relearnDueRef.current.get(id) ?? 0) > clock
   /** Stage PLACEMENT clamps cleared to the last stage: editing today's plan to a SHORTER chain
    *  can leave a word's cleared count past the end — it still owes the final (crediting) stage,
    *  so it queues there instead of falling out of `active` and wedging the run. Earned-strength
    *  math keeps the raw count. */
   const clearedFor = (id: string) => Math.min(prog(id).cleared, Math.max(0, stages.length - 1))
-  const stageIdx = remaining.length > 0
-    ? Math.min(stages.length - 1, Math.min(...remaining.map(w => clearedFor(w.card.id))))
+  const stageBasis = (() => {
+    const unparked = remaining.filter(w => !parkedWord(w.card.id))
+    return unparked.length > 0 ? unparked : remaining
+  })()
+  const stageIdx = stageBasis.length > 0
+    ? Math.min(stages.length - 1, Math.min(...stageBasis.map(w => clearedFor(w.card.id))))
     : 0
   const stageKind: StageKind | undefined = stages[stageIdx]
-  const active = remaining.filter(w => clearedFor(w.card.id) === stageIdx)
+  const active = stageBasis.filter(w => clearedFor(w.card.id) === stageIdx)
   const isFinalStage = stageIdx === stages.length - 1
 
   /** Clears the current stage for a word; the final stage writes the real review (a hint used

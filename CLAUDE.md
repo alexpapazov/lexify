@@ -372,6 +372,14 @@ Current feature files:
   removes the pair's QUEUED remedial (kind 'remedial' only — loop relearns untouched) — so the
   re-match is judged fresh (clean clear + arrow). The mistakes ✗ counter is display-only and keeps
   the tally. Per-pair: a mismatch's OTHER pair keeps its own miss.
+  PARKED WORDS (2026-12-19, user screenshot: 65 cleared words stuck behind a "Next check in 1:37"
+  countdown): a word whose remedial is COOLING is excluded from the stage basis (`parkedWord` +
+  `stageBasis` in the runner derivations) — stageIdx/active move on to the next stage while it
+  waits; when the check comes due it preempts the card stage (existing relearn seam), a Good pulls
+  the stage pointer back to matching for the word's retry round, then the card stage resumes (its
+  queue re-keys via stageKeyRef). Only when EVERY remaining word is parked does stageBasis fall
+  back to all remaining — that's the one genuine countdown-screen case. stage derivations now
+  depend on `clock`.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER
