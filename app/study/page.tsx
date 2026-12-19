@@ -1017,7 +1017,7 @@ export default function StudyPage() {
                 key={key}
                 className={`panel border-t-2 ${border} space-y-1.5 text-center w-full py-6`}
               >
-                <div className={`text-3xl font-semibold ${color}`}>{value}</div>
+                <div className={`text-[1.7rem] leading-9 font-semibold ${color}`}>{value}</div>
                 <div className="text-sm font-medium text-ink">{label}</div>
               </div>
             ))}
