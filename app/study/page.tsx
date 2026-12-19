@@ -1015,10 +1015,10 @@ export default function StudyPage() {
             {COUNTER_CONFIG.map(({ key, label, value, color, border }) => (
               <div
                 key={key}
-                className={`panel border-t-2 ${border} space-y-1 text-center w-full`}
+                className={`panel border-t-2 ${border} space-y-1.5 text-center w-full py-6`}
               >
-                <div className={`text-2xl font-semibold ${color}`}>{value}</div>
-                <div className="text-xs font-medium text-ink">{label}</div>
+                <div className={`text-3xl font-semibold ${color}`}>{value}</div>
+                <div className="text-sm font-medium text-ink">{label}</div>
               </div>
             ))}
           </div>
