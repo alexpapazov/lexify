@@ -986,12 +986,12 @@ export default function StudyPage() {
   }
 
   const COUNTER_CONFIG = [
-    { key: 'new'       as FilterKey, label: 'Unlearned', value: global.unlearned, color: 'text-ink-muted',   border: 'border-ink-faint', desc: 'Not yet started' },
-    { key: 'learning'  as FilterKey, label: 'Learning',  value: global.learning,  color: 'text-warning',     border: 'border-warning',   desc: 'In pipeline'     },
-    { key: 'shortterm' as FilterKey, label: 'Short Term', value: global.shortTerm, color: 'text-sky-400',    border: 'border-sky-400',   desc: 'Graduated · < 30d' },
-    { key: 'longterm'  as FilterKey, label: 'Long Term',  value: global.longTerm,  color: 'text-success',     border: 'border-success',   desc: '30d+ · reading credit' },
-    { key: 'due'       as FilterKey, label: 'Due Now',   value: global.dueNow,    color: 'text-accent-soft', border: 'border-accent',    desc: 'Ready to review' },
-    { key: 'dormant'   as FilterKey, label: 'Dormant',   value: global.dormant,   color: 'text-ink',         border: 'border-line/70',   desc: 'Paused — manual' },
+    { key: 'new'       as FilterKey, label: 'Unlearned', value: global.unlearned, color: 'text-ink-muted',   border: 'border-ink-faint' },
+    { key: 'learning'  as FilterKey, label: 'Learning',  value: global.learning,  color: 'text-warning',     border: 'border-warning'   },
+    { key: 'shortterm' as FilterKey, label: 'Short Term', value: global.shortTerm, color: 'text-sky-400',    border: 'border-sky-400'   },
+    { key: 'longterm'  as FilterKey, label: 'Long Term',  value: global.longTerm,  color: 'text-success',     border: 'border-success'   },
+    { key: 'due'       as FilterKey, label: 'Due Now',   value: global.dueNow,    color: 'text-accent-soft', border: 'border-accent'    },
+    { key: 'dormant'   as FilterKey, label: 'Dormant',   value: global.dormant,   color: 'text-ink',         border: 'border-line/70'   },
   ]
 
   if (loading) return <div className="text-ink-muted pt-16 text-center">Loading…</div>
@@ -1012,14 +1012,13 @@ export default function StudyPage() {
         <>
           {/* ── Global counters (display-only; browse due cards via "Coming up") ─ */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {COUNTER_CONFIG.map(({ key, label, value, color, border, desc }) => (
+            {COUNTER_CONFIG.map(({ key, label, value, color, border }) => (
               <div
                 key={key}
                 className={`panel border-t-2 ${border} space-y-1 text-center w-full`}
               >
                 <div className={`text-2xl font-semibold ${color}`}>{value}</div>
                 <div className="text-xs font-medium text-ink">{label}</div>
-                <div className="text-xs text-ink-faint">{desc}</div>
               </div>
             ))}
           </div>
