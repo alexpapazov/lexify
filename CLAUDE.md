@@ -386,6 +386,18 @@ Current feature files:
   intraday snaps) counted on the dashboard but built no batch. The builder now takes
   `day: { tz, today }` instead of `now` and uses the same en-CA toLocaleDateString ≤ today rule;
   the due page passes its already-computed tz + todayRef. Tests updated (DAY const).
+  NO MID-CARD PREEMPTION (2026-12-20, user: "sometime before I finish a card it randomly switches
+  to a different one" — a cooling remedial's timer expiring mid-card stole the screen): two changes
+  in the runner. (1) `parkedWord` no longer unparks on time — a check answered Hard/Again (has a
+  `relearnDueRef` entry) stays parked until RESOLVED (Good/Easy/reset/delete), so the stage
+  derivations never flip under the card on screen; a FRESH miss (no due entry) is still unparked so
+  the current board plays out. `clock` no longer feeds the stage derivations. (2) `heldCardRef`
+  latches the card currently rendered: the seam selection keeps it up even when a relearn comes due
+  (and keeps the SAME check up if one is already showing); the due check then slots in directly
+  after the held card is rated. Set at card render; cleared by onStageRate/onRelearnRate/
+  handleInfoDelete/startRun. Also fixed latent: the loop-relearn branches removed `relearnQ[0]`
+  (slice(1)) but the due-filtered pick may not be the head when a cooling remedial sits ahead of
+  it — now they filter by the rated card's id.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

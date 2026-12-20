@@ -238,6 +238,7 @@ function DueInner() {
     // relearn reviews woven between rounds/cards, never a separate mode.
     relearnKindRef.current = new Map(b.words.filter(w => w.relearn).map(w => [w.card.id, 'loop' as const]))
     relearnDueRef.current = new Map()
+    heldCardRef.current = null
     setRelearnQ(b.words.filter(w => w.relearn).map(w => w.card.id))
     setView('run')
     void loadSessionCards(b)
@@ -328,6 +329,10 @@ function DueInner() {
   const relearnDueRef = useRef<Map<string, number>>(new Map())
   /** 1s tick while relearns pend, so cooling-down countdowns and due flips re-render. */
   const [clock, setClock] = useState(() => Date.now())
+  /** The card currently ON SCREEN — latched so a relearn timer expiring mid-card can't swap
+   *  the view out from under the learner (user report 2026-12-20); the check shows directly
+   *  after this card is rated. Set at card render, cleared by every rating handler. */
+  const heldCardRef = useRef<string | null>(null)
   const addRemedial = (id: string) => {
     if (relearnKindRef.current.has(id)) return
     relearnKindRef.current.set(id, 'remedial')
@@ -351,6 +356,7 @@ function DueInner() {
     relearnKindRef.current.delete(cardId)
     relearnDueRef.current.delete(cardId)
     missedStageRef.current.delete(cardId)
+    if (heldCardRef.current === cardId) heldCardRef.current = null
     // An emptied matching round rebuilds from the remaining words instead of sitting blank.
     setMatchChunk(c => {
       if (!c) return c
@@ -359,14 +365,17 @@ function DueInner() {
     })
   }
   const remaining = pool.filter(w => !prog(w.card.id).done)
-  /** A word whose remedial check is COOLING (Hard/Again timer not elapsed) is PARKED: it
-   *  holds neither the stage pointer nor the rounds back — the run moves on to the next
-   *  stage and the check weaves back in when due (user report 2026-12-19: 65 cleared words
-   *  were stuck behind one 2-minute countdown). When only parked words remain, they ARE the
-   *  stage basis again, which is the genuine countdown-screen case. */
+  /** A word whose remedial check was sent COOLING (answered Hard/Again → it has a due entry)
+   *  is PARKED: it holds neither the stage pointer nor the rounds back — the run moves on to
+   *  the next stage and the check weaves back in at a seam (user report 2026-12-19: 65 cleared
+   *  words were stuck behind one 2-minute countdown). Parked until the check is RESOLVED, not
+   *  merely until its timer ends — a timer expiring mid-card must not flip the stage
+   *  derivations under the card on screen (user report 2026-12-20). A FRESH miss (check not
+   *  yet shown, no due entry) is NOT parked, so the current board plays out unchanged. When
+   *  only parked words remain, they ARE the stage basis again — the genuine countdown case. */
   const parkedWord = (id: string) =>
     relearnKindRef.current.get(id) === 'remedial' && relearnQ.includes(id) &&
-    (relearnDueRef.current.get(id) ?? 0) > clock
+    relearnDueRef.current.has(id)
   /** Stage PLACEMENT clamps cleared to the last stage: editing today's plan to a SHORTER chain
    *  can leave a word's cleared count past the end — it still owes the final (crediting) stage,
    *  so it queues there instead of falling out of `active` and wedging the run. Earned-strength
@@ -684,8 +693,16 @@ function DueInner() {
     // card is the written check a matching miss earned — practice only, no write. Never a
     // separate mode (user decision 2026-11-20).
     // Only a DUE relearn surfaces — a remedial cooling down after Hard/Again waits its timer out.
-    const relearnId = relearnQ.find(id => (relearnDueRef.current.get(id) ?? 0) <= clock)
-    const relearnNow = relearnId != null && (stageKind !== 'matching' || !matchChunk || matchChunk.length === 0 || remaining.length === 0)
+    const relearnDueNow = (id: string) => (relearnDueRef.current.get(id) ?? 0) <= clock
+    let relearnId = relearnQ.find(relearnDueNow)
+    let relearnNow = relearnId != null && (stageKind !== 'matching' || !matchChunk || matchChunk.length === 0 || remaining.length === 0)
+    // A check whose timer ends MID-CARD must not steal the screen (user report 2026-12-20):
+    // the card already up stays latched until it's rated, and the check comes directly after.
+    const held = heldCardRef.current
+    if (relearnNow && held != null) {
+      if (relearnQ.includes(held)) { if (relearnDueNow(held)) relearnId = held }  // keep the same check up
+      else if (held === currentCardId) relearnNow = false                         // finish this card first
+    }
 
     if (!relearnNow && stageKind === 'matching') {
       if (!matchChunk || matchChunk.length === 0) {
@@ -803,6 +820,7 @@ function DueInner() {
     if (!word || !card) {
       return <div className="space-y-6 pb-12">{header}<p className="text-sm text-ink-muted text-center pt-8">Loading…</p></div>
     }
+    heldCardRef.current = card.id   // latched until rated — see the seam selection above
     const rKind = relearnNow ? (relearnKindRef.current.get(card.id) ?? 'remedial') : null
     const promptSide = batch.direction === 'production' ? 'back' as const : 'front' as const
     const answerSide = promptSide === 'back' ? 'front' as const : 'back' as const
@@ -816,6 +834,7 @@ function DueInner() {
     const ipaToggle = promptSide === 'front' ? () => setShowIPA(v => !v) : undefined
 
     const onStageRate = (rating: Rating, wasCorrect = rating !== 'again') => {
+      heldCardRef.current = null
       const hintGF = hintGFRef.current
       hintGFRef.current = null
       // A PENALIZED typed near-miss (strictness 'penalize': spelling/accent/article set to
@@ -835,6 +854,7 @@ function DueInner() {
       }
     }
     const onRelearnRate = (rating: Rating, wasCorrect = rating !== 'again') => {
+      heldCardRef.current = null
       hintGFRef.current = null
       penalizedSlipRef.current = false
       setInfoOpen(false)
@@ -870,16 +890,18 @@ function DueInner() {
         const reset = { ...initialCardState(userId, card.id, word.state.pipelineId), reviewDirection: word.state.reviewDirection }
         void stateRepo.upsert(reset).catch(err => console.error('Relearn reset failed:', err))
         relearnKindRef.current.delete(card.id)
-        setRelearnQ(q => q.slice(1))
+        // Remove THIS card, not q[0] — a cooling remedial ahead of it in the queue means the
+        // due-filtered pick isn't the head.
+        setRelearnQ(q => q.filter(id => id !== card.id))
         return
       }
       word.state = out.state
       void stateRepo.upsert(out.state).catch(err => console.error('Relearn save failed:', err))
       if (out.kind === 'scheduled') {
         relearnKindRef.current.delete(card.id)
-        setRelearnQ(q => q.slice(1))        // escaped — scheduled forward, done for the day
+        setRelearnQ(q => q.filter(id => id !== card.id))        // escaped — scheduled forward, done for the day
       } else {
-        setRelearnQ(q => [...q.slice(1), card.id])   // still looping — re-shows later
+        setRelearnQ(q => [...q.filter(id => id !== card.id), card.id])   // still looping — re-shows later
       }
     }
     const onRate = relearnNow ? onRelearnRate : onStageRate
