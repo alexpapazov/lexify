@@ -86,6 +86,9 @@ export interface SessionItem {
   bucket:        SeedBucket | null
   /** What saving actually did: created | graduated | reviewed | pinned | skipped | glossless. */
   outcome:       string | null
+  /** Set by the post-match language check when the word/gloss languages look wrong or
+   *  swapped — advisory only, the learner makes the final call on the rate screen. */
+  langWarning?:  string | null
 }
 
 /** Status shorthand off the forward row (production-lane interval, same as `cardMaturity`). */

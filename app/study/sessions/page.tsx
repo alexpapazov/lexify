@@ -37,6 +37,7 @@ import { SupabaseStudySessionRepository } from '@/lib/data/studySessions'
 import type { CardState, LanguagePair, StudySession } from '@/domain'
 import { parseSessionWords, matchSessionItems, statesForExternalRating, type SessionItem, type SessionStatus } from '@/lib/externalSession'
 import { fetchGlosses, seedKnownStates, type RateDeps } from '@/lib/mediaRate'
+import { apiUrl } from '@/lib/apiBase'
 import type { SeedBucket } from '@/lib/mediaIntake'
 import { forwardStateMap } from '@/lib/cardStateMap'
 import { buildEnabledTracksMap, buildRetentionMap, buildCalibrationMap } from '@/lib/sessionLimits'
@@ -140,6 +141,30 @@ export default function SessionsPage() {
           if (!it.existingId && !it.gloss) it.gloss = glossMap.get(it.word)?.gloss ?? null
         }
       }
+      // Language sanity check (user request 2026-12-21): flag rows whose front/back languages
+      // look wrong or swapped. Advisory only — the learner judges on the rate screen. Checks
+      // what will actually be saved: the LIBRARY text for matched words, the paste for new.
+      try {
+        const checkable = matched.filter(it => (it.existingId ? it.existingFront : it.word))
+        const res = await fetch(apiUrl('/api/sessions/check-language'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            sourceLanguage: src, targetLanguage: tgt,
+            items: checkable.map(it => ({
+              front: (it.existingId ? it.existingFront : it.word) ?? '',
+              back: (it.existingId ? it.existingBack : it.gloss) ?? '',
+            })),
+          }),
+        })
+        const out = await res.json() as { ok?: boolean; flags?: { index: number; reason: string }[] }
+        if (out.ok && out.flags) {
+          for (const f of out.flags) {
+            const it = checkable[f.index]
+            if (it) it.langWarning = f.reason
+          }
+        }
+      } catch { /* the check is best-effort — no flags on failure */ }
       editOriginalsRef.current = new Map()
       setEditingKeys(new Set())
       setItems(matched)
@@ -325,6 +350,11 @@ export default function SessionsPage() {
             >{it.bucket == null ? '↺' : '✕'}</button>
           </div>
         </div>
+        {it.langWarning && (
+          <p className="text-xs text-warning bg-warning/10 border border-warning/20 rounded-lg px-2.5 py-1.5">
+            ⚠ {it.langWarning} — your call: edit it, skip it, or keep it as is.
+          </p>
+        )}
         {it.existingId && editingKeys.has(it.key) && (
           <div className="grid grid-cols-2 gap-2">
             <input

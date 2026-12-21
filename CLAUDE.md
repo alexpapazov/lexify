@@ -217,6 +217,12 @@ Current feature files:
   carry the new text); on Save, genuinely changed non-blank fields write to the library card
   via `cardRepo.update` (pos/lemma re-label as with any edit), EVEN when the word's rating is
   skipped. Originals captured at first ✎ (editOriginalsRef) so unchanged fields never write.
+  LANGUAGE SANITY CHECK (2026-12-21, user request): after Match, `/api/sessions/check-language`
+  (Haiku, fail-soft, conservative prompt — flags only clearly-wrong/swapped front-back
+  languages) checks what will actually be saved (library text for matched, paste for new);
+  flagged rows show an amber ⚠ + reason on the rate screen (`SessionItem.langWarning`,
+  persisted in the audit items). ADVISORY ONLY — nothing blocked or auto-changed, the learner
+  edits/skips/keeps.
   The TODAY tab was DELETED the same day (page + nav sub-link; story's
   back-links now point to /study — note /study/story currently has NO launcher).
 - `features/Due Now Redesign (design draft).md` — directions + program builder. **READ ITS
