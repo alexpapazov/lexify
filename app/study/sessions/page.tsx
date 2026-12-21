@@ -9,7 +9,8 @@
  * matched against the library (same lemma-primary index as media intake) → each word gets a
  * bucket (pre-painted "Just learned") → Save applies everything at once:
  *
- *   - word matches an EXISTING card → that card is UPDATED, never duplicated:
+ *   - word matches an EXISTING card → that card is UPDATED, never duplicated (its text is
+ *     also editable via the row's ✎ — changed front/back write to the library card on Save):
  *       · graduated + Just learned → schedule pinned into the 2–4 day window
  *       · graduated + Know it / Know it well → a real FSRS Good / Easy review
  *       · never-studied / mid-pipeline → the rating graduates THAT card (chip-style seeding)
@@ -22,7 +23,7 @@
  * are the audit trail. Online only.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -139,6 +140,8 @@ export default function SessionsPage() {
           if (!it.existingId && !it.gloss) it.gloss = glossMap.get(it.word)?.gloss ?? null
         }
       }
+      editOriginalsRef.current = new Map()
+      setEditingKeys(new Set())
       setItems(matched)
       setView('rate')
     } catch (e) {
@@ -152,6 +155,25 @@ export default function SessionsPage() {
     setItems(prev => prev.map(it => it.key === key ? { ...it, bucket } : it))
   const setGloss = (key: string, gloss: string) =>
     setItems(prev => prev.map(it => it.key === key ? { ...it, gloss: gloss || null } : it))
+
+  // ── Editing a MATCHED card's text (user request 2026-12-21): the ✎ on an existing row
+  // opens front/translation inputs; changed values are written to the real library card on
+  // Save (through cardRepo.update, so pos/lemma re-label as with any edit). Originals are
+  // captured at first open so unchanged fields never trigger a write.
+  const [editingKeys, setEditingKeys] = useState<Set<string>>(new Set())
+  const editOriginalsRef = useRef<Map<string, { front: string; back: string }>>(new Map())
+  const toggleEditExisting = (it: SessionItem) => {
+    if (!editOriginalsRef.current.has(it.key)) {
+      editOriginalsRef.current.set(it.key, { front: it.existingFront ?? '', back: it.existingBack ?? '' })
+    }
+    setEditingKeys(prev => {
+      const next = new Set(prev)
+      if (next.has(it.key)) next.delete(it.key); else next.add(it.key)
+      return next
+    })
+  }
+  const setExistingText = (key: string, field: 'existingFront' | 'existingBack', value: string) =>
+    setItems(prev => prev.map(it => it.key === key ? { ...it, [field]: value } : it))
 
   /** The pair's catch-all deck for cards born from pasted sessions — found by name or created. */
   async function ensureSessionDeck(pipelineId: string): Promise<string> {
@@ -185,6 +207,22 @@ export default function SessionsPage() {
         stateRepo, pipelineId: pipeline.id,
         load: await seedOnboardLoad(userId, now, 110, stateRepo),
       }
+
+      // Text edits to matched library cards apply even when the word's rating is skipped —
+      // an edit is an edit. Only genuinely changed, non-blank fields are written.
+      const cardEdits = items
+        .filter(it => it.existingId && editOriginalsRef.current.has(it.key))
+        .map(it => {
+          const orig = editOriginalsRef.current.get(it.key)!
+          const patch: { front?: string; back?: string } = {}
+          const front = (it.existingFront ?? '').trim()
+          const back = (it.existingBack ?? '').trim()
+          if (front && front !== orig.front) patch.front = front
+          if (back && back !== orig.back) patch.back = back
+          return { id: it.existingId!, patch }
+        })
+        .filter(e => Object.keys(e.patch).length > 0)
+      if (cardEdits.length > 0) await Promise.all(cardEdits.map(e => cardRepo.update(e.id, e.patch)))
 
       const active = items.filter(it => it.bucket != null)
       const newReady = active.filter(it => !it.existingId && it.gloss)
@@ -266,18 +304,43 @@ export default function SessionsPage() {
       <div key={it.key} className={`px-4 py-3 space-y-2 ${it.bucket == null ? 'opacity-40' : ''}`}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 text-sm">
-            <span className="text-ink font-medium">{it.existingFront ?? it.word}</span>
+            <span className="text-ink font-medium">{it.existingFront || it.word}</span>
             {it.existingId
               ? <span className="text-ink-muted"> — {it.existingBack}</span>
               : null}
             <span className={`ml-2 text-xs ${STATUS_CLASS[it.status]}`}>{STATUS_LABEL[it.status]}</span>
           </div>
-          <button
-            onClick={() => setBucket(it.key, it.bucket == null ? 'fresh' : null)}
-            className="text-ink-faint hover:text-danger text-sm shrink-0"
-            title={it.bucket == null ? 'Include this word again' : 'Skip this word'}
-          >{it.bucket == null ? '↺' : '✕'}</button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {it.existingId && (
+              <button
+                onClick={() => toggleEditExisting(it)}
+                className={`text-sm ${editingKeys.has(it.key) ? 'text-accent' : 'text-ink-faint hover:text-ink'}`}
+                title={editingKeys.has(it.key) ? 'Done editing' : 'Edit this card'}
+              >{editingKeys.has(it.key) ? '✓' : '✎'}</button>
+            )}
+            <button
+              onClick={() => setBucket(it.key, it.bucket == null ? 'fresh' : null)}
+              className="text-ink-faint hover:text-danger text-sm"
+              title={it.bucket == null ? 'Include this word again' : 'Skip this word'}
+            >{it.bucket == null ? '↺' : '✕'}</button>
+          </div>
         </div>
+        {it.existingId && editingKeys.has(it.key) && (
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              value={it.existingFront ?? ''}
+              onChange={e => setExistingText(it.key, 'existingFront', e.target.value)}
+              placeholder="Word"
+              className="w-full bg-surface-raised/50 border border-line/10 rounded-lg px-2.5 py-1.5 text-xs text-ink"
+            />
+            <input
+              value={it.existingBack ?? ''}
+              onChange={e => setExistingText(it.key, 'existingBack', e.target.value)}
+              placeholder="Translation"
+              className="w-full bg-surface-raised/50 border border-line/10 rounded-lg px-2.5 py-1.5 text-xs text-ink"
+            />
+          </div>
+        )}
         {!it.existingId && (
           <input
             value={it.gloss ?? ''}

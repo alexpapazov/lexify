@@ -211,7 +211,13 @@ Current feature files:
   must be applied** (next number: 134) — `study_sessions` table (items jsonb
   = SessionItem[] audit trail, stats, studied_on ≤ today, soft delete) + repo
   `lib/data/studySessions.ts` (online only, no cache). No review_events — the session row is
-  the audit trail. The TODAY tab was DELETED the same day (page + nav sub-link; story's
+  the audit trail. MATCHED-CARD TEXT EDITS (2026-12-21, user: "I should be able to edit the
+  word already in the library, not just the new ones"): an existing row's ✎ opens front/
+  translation inputs (edits `existingFront`/`existingBack` on the item, so the audit items
+  carry the new text); on Save, genuinely changed non-blank fields write to the library card
+  via `cardRepo.update` (pos/lemma re-label as with any edit), EVEN when the word's rating is
+  skipped. Originals captured at first ✎ (editOriginalsRef) so unchanged fields never write.
+  The TODAY tab was DELETED the same day (page + nav sub-link; story's
   back-links now point to /study — note /study/story currently has NO launcher).
 - `features/Due Now Redesign (design draft).md` — directions + program builder. **READ ITS
   "ROUNDS CONCLUDED" HEADER BEFORE TOUCHING DUE NOW.** Part 1 BUILT 2026-11-20: per-pair
