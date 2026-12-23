@@ -1,4 +1,4 @@
-import { boostRow, creditRow, relearnReview, type ProgramDeps } from '../program'
+import { boostRow, creditRow, relearnReview, rescheduleRow, type ProgramDeps } from '../program'
 import { buildProgramBatches, nextMatchingChunk, type ProgramWord } from '../programPool'
 import { initialCardState } from '../../engine/pipeline'
 import type { Card, CardState } from '@/domain'
@@ -71,6 +71,18 @@ describe('boostRow — the intermediate push', () => {
     const out = boostRow(state, 'production', 0.4, deps, state.intervalDays)
     expect(out.intervalHistory[out.intervalHistory.length - 1]).toBe(out.intervalDays)
     expect(boostRow(out, 'production', 0.4, deps, state.intervalDays).intervalHistory).toBe(out.intervalHistory)
+  })
+})
+
+describe('rescheduleRow — the fast-track guarantee when the boost cannot grow', () => {
+  it('moves the due date to now + the current interval without changing the interval', () => {
+    const state = grad('c1', { stability: 1 })
+    const out = rescheduleRow(state, 'production', deps)
+    expect(out.intervalDays).toBe(state.intervalDays)
+    expect(new Date(out.dueAt!).getTime()).toBe(NOW.getTime() + state.intervalDays * 86_400_000)
+    expect(out.smartDueAt).toBe(out.dueAt)          // active lane follows
+    expect(out.difficulty).toBe(state.difficulty)   // no review happened
+    expect(out.reps).toBe(state.reps)
   })
 })
 

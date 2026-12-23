@@ -27,7 +27,7 @@ import { hydrateSessionAudio, applyAudioPatch } from '@/lib/sessionAudio'
 import { apiUrl } from '@/lib/apiBase'
 import { buildCalibrationMap, buildEnabledTracksMap, buildRetentionMap, type EnabledTracks } from '@/lib/sessionLimits'
 import { buildProgramBatches, nextMatchingChunk, type ProgramBatch, type ProgramWord } from '@/lib/programPool'
-import { boostRow, creditRow, relearnReview, finalizeStalePrograms, openProgramsForToday, rowInterval, splitStates, type ProgramDeps } from '@/lib/program'
+import { boostRow, creditRow, relearnReview, rescheduleRow, finalizeStalePrograms, openProgramsForToday, rowInterval, splitStates, type ProgramDeps } from '@/lib/program'
 import { earnedStrength, FAST_TRACK_STRENGTH, finalStageRating, stagesForDirection, STAGE_LABEL, STAGE_STRENGTH, type StageKind, type WordProgress } from '@/engine/program'
 import { initialCardState } from '@/engine/pipeline'
 import { MatchingGame, type MatchPair } from '@/components/practice/MatchingGame'
@@ -422,12 +422,15 @@ function DueInner() {
     const p = prog(pairId)
     if (p.done) return
     const base = p.base ?? rowInterval(w.state, batch.direction)
-    const boosted = boostRow(w.state, batch.direction, FAST_TRACK_STRENGTH, deps(), base)
-    if (boosted !== w.state) {
-      saveQueueRef.current = saveQueueRef.current
-        .then(() => stateRepo.upsert(boosted).then(() => undefined))
-        .catch(err => console.error('[program] fast-track failed:', err))
-    }
+    // The boost is grow-only, so when the interval can't grow it returns the SAME row and the
+    // due date would stay in the past — the word would be due again immediately despite being
+    // locked. Fast-track must DEFINITELY move it onto its next interval (user request
+    // 2026-12-23), so that case re-anchors dueAt to now + the current interval instead.
+    const pushed = boostRow(w.state, batch.direction, FAST_TRACK_STRENGTH, deps(), base)
+    const boosted = pushed !== w.state ? pushed : rescheduleRow(w.state, batch.direction, deps())
+    saveQueueRef.current = saveQueueRef.current
+      .then(() => stateRepo.upsert(boosted).then(() => undefined))
+      .catch(err => console.error('[program] fast-track failed:', err))
     updateProgress(pairId, { cleared: Math.max(p.cleared, stageIdx + 1), base, done: 'locked' })
   }
 
@@ -871,7 +874,23 @@ function DueInner() {
           relearnDueRef.current.delete(card.id)
           missedStageRef.current.delete(card.id)
           setRelearnQ(q => q.filter(id => id !== card.id))
-          if (clearedFor(word.card.id) === stageIdx) clearWord(word, 'good')
+          // Easy = the miss was noise and the learner KNOWS the word: no re-match, and any
+          // middle stages are skipped too — it goes STRAIGHT to the final stage (user request
+          // 2026-12-23; the old `clearedFor === stageIdx` guard also silently did nothing for
+          // a parked word whose run had moved on, so it re-matched anyway). When matching IS
+          // the final stage, forgiving the miss credits it.
+          const p = prog(card.id)
+          const last = stages.length - 1
+          if (!p.done && p.cleared < last) {
+            updateProgress(card.id, { ...p, cleared: last, base: p.base ?? rowInterval(word.state, batch.direction) })
+            // If the run is ALREADY on the final card stage, its queue was built without this
+            // word — append it so it actually comes up instead of wedging the stage.
+            if (stageIdx === last && stages[last] !== 'matching') {
+              setQueue(q => (q.includes(card.id) ? q : [...q, card.id]))
+            }
+          } else if (clearedFor(card.id) === stageIdx) {
+            clearWord(word, 'good')
+          }
           return
         }
         if (eff === 'good') {

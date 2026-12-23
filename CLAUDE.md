@@ -410,6 +410,17 @@ Current feature files:
   handleInfoDelete/startRun. Also fixed latent: the loop-relearn branches removed `relearnQ[0]`
   (slice(1)) but the due-filtered pick may not be the head when a cooling remedial sits ahead of
   it — now they filter by the rated card's id.
+  FAST-TRACK GUARANTEE + EASY JUMPS TO THE FINAL STAGE (2026-12-23, both user requests):
+  (1) the "→" must DEFINITELY move the word onto its next interval — boostRow is grow-only
+  and returns the SAME row when the FSRS full-Good interval can't beat the current one,
+  which left dueAt in the past (word locked today, due again immediately). `fastTrackWord`
+  now falls back to `rescheduleRow` (lib/program.ts, tested): dueAt = now + current
+  interval, interval/memory untouched. (2) EASY on a matching-miss remedial check now sets
+  the word's cleared to stages.length-1 — straight to the FINAL stage, skipping the
+  re-match AND any middle stages (the old `clearedFor === stageIdx` guard silently no-oped
+  for a parked word whose run had moved on, so it re-matched anyway — the user's report).
+  If the run is already ON the final card stage, the word is appended to the live queue
+  (it wasn't in the stage's build). Matching-as-final still credits via clearWord.
   GLOBAL AUTOPLAY HONORED EVERYWHERE (2026-11-24, user: typing in Due Now kept pausing their
   music): Settings → Audio "Auto-play audio in Study mode" (`profiles.study_mode_autoplay`,
   migration 047, default ON) was only wired into all/session — now the due RUNNER

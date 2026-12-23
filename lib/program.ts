@@ -107,6 +107,16 @@ export function boostRow(state: CardState, direction: ProgramDirection, strength
   }
 }
 
+/** Re-anchors a row's due date to now + its CURRENT interval, interval untouched — the
+ *  fast-track guarantee (user request 2026-12-23): a word finished early must leave the due
+ *  pile even when its interval can't grow (boostRow's grow-only no-op would otherwise leave
+ *  dueAt in the past and the word due again immediately). */
+export function rescheduleRow(state: CardState, direction: ProgramDirection, deps: ProgramDeps): CardState {
+  const days = Math.max(1, rowInterval(state, direction))
+  const dueAt = new Date(deps.now.getTime() + days * 86_400_000).toISOString()
+  return { ...state, ...withLanes(state, direction, days, dueAt) }
+}
+
 /** The one real FSRS review for a word that cleared the final stage — growth capped by that
  *  stage's strength, memory bookkeeping in full. `rating` is never 'again' (misses replay).
  *  A hint used on the clearing answer dampens the growth (`hintGrowthFactor`, same as
